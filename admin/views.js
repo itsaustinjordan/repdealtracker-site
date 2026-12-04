@@ -2639,7 +2639,7 @@ function toolsData() {
 
   const pruneCard = el('div', { class: 'card' },
     el('div', { class: 'card-title' }, el('h2', { text: 'Prune history' }),
-      tip('Deletes rows older than the cutoff. Both tables are history, not live data — the app never reads them. Minimum age: 3 months.')));
+      tip('Deletes audit history older than the cutoff. Minimum age: 3 months. Scan history is the billing ledger and is never pruned.')));
   const mkPrune = (table, label, extraWarning) => {
     const months = el('input', { type: 'number', min: '3', step: '1', value: '12', class: 'input-small' });
     const btn = el('button', { class: 'btn btn-danger-outline btn-small' }, 'Prune…');
@@ -2664,12 +2664,9 @@ function toolsData() {
     return el('div', { class: 'setting-row' },
       el('div', { class: 'setting-main' },
         el('span', { class: 'strong', text: label }),
-        el('span', { class: 'field-hint', text: table === 'audit_log'
-          ? 'Row-change history for deals and settings. WARNING: pruning audit history destroys the restore snapshots for deals deleted before the cutoff — those deals become permanently unrestorable.'
-          : 'Per-scan telemetry (results, tokens, timings). Pruning old rows only shortens the Stats history; nothing in the app depends on them.' })),
+        el('span', { class: 'field-hint', text: 'Row-change history for deals and settings. WARNING: pruning audit history destroys the restore snapshots for deals deleted before the cutoff. Those deals become permanently unrestorable.' })),
       el('div', { class: 'row' }, 'older than', months, 'months', btn));
   };
-  pruneCard.append(mkPrune('scan_events', 'scan telemetry'));
   pruneCard.append(mkPrune('audit_log', 'audit history', 'Restore snapshots older than the cutoff are destroyed with it — deleted deals from before the cutoff can never be restored again, and the storage janitor’s image protection for those older deletions lapses with them (their photos become deletable orphans).'));
   root.append(pruneCard);
   return root;
