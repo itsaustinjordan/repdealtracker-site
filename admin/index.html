@@ -33,7 +33,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
 
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 <script>
 // Theme boot — runs before first paint so there is no flash. Manual choice
 // (localStorage) wins; otherwise follow the system (prefers-color-scheme).
@@ -86,8 +86,15 @@
   </div>
   <div id="toasts" aria-live="polite"></div>
   <div id="layer"></div>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="core.js?v=18"></script>
-  <script src="views.js?v=18"></script>
+  <!-- supabase-js is PINNED to one exact file with a Subresource Integrity
+       hash (ops-006): the browser refuses the script if its bytes ever
+       differ. To move to a newer version: change the version in the URL,
+       fetch that exact URL, and replace the hash with
+       sha384-$(openssl dgst -sha384 -binary supabase.js | openssl base64 -A),
+       then check it against the sha256 jsDelivr lists for the same file.
+       Never go back to a floating "@2" address. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
+  <script src="core.js?v=19"></script>
+  <script src="views.js?v=19"></script>
 </body>
 </html>
