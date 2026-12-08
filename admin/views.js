@@ -4774,7 +4774,7 @@ function ccWhatsNew() {
 
 // R19: the departments a rep can pick in setup and the rates each starts
 // with. Only new reps are affected; nothing is deleted from here.
-const DEPT_RATES = [['new', 'New'], ['upgrade', 'Upgrade'], ['voa', 'VOA'], ['pender', 'Pender']];
+const DEPT_RATES = [['new', 'New Owner'], ['upgrade', 'Upgrade'], ['voa', 'VOA'], ['pender', 'Pender']];
 
 function deptIdFromLabel(label, taken) {
   let base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
