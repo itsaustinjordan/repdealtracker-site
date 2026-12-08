@@ -523,7 +523,7 @@ function routeToPath(route) {
 
 window.DT.onRoute = (route) => {
   if (route.name === 'overview') loadDashboard(false);
-  if (route.name === 'users') loadUsers(false);
+  if (route.name === 'users') { loadUsers(false); loadClientConfig(false).then(() => rerender('users')); }
   if (route.name === 'stats') { loadStats(false); loadHealth(false); }
   if (route.name === 'log' && C.log === null) loadLog(false);
   if (route.name === 'settings') { loadConfig(true); loadClientConfig(true); loadAdmins(false); }
@@ -550,6 +550,7 @@ window.DT.onRoute = (route) => {
       loadUsers(false);
       loadDetail(userId);
       loadPlanDetail(userId);
+      loadClientConfig(false).then(() => { if (state.route.name === 'user') render(); });
     } else {
       state.detail.tab = tab;
     }
@@ -958,7 +959,23 @@ function viewOverview() {
 // ---------------------------------------------------------------------------
 // USERS (roster)
 // ---------------------------------------------------------------------------
+// R19: a rep's name and department (profiles, via list_users / user_detail).
+function repName(u) {
+  return [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ');
+}
+function departmentItems() {
+  const v = C.clientConfig ? C.clientConfig.departments : undefined;
+  return v && Array.isArray(v.items) ? v.items : [];
+}
+function departmentLabel(id) {
+  if (!id) return '';
+  const hit = departmentItems().find((d) => d.id === id);
+  return hit ? hit.label : id;
+}
+
 const USER_SORTS = {
+  name: { get: (u) => (repName(u) || u.email || '').toLowerCase(), dir: 'asc', str: true },
+  department: { get: (u) => departmentLabel(u.department).toLowerCase(), dir: 'asc', str: true },
   email: { get: (u) => (u.email || '').toLowerCase(), dir: 'asc', str: true },
   created_at: { get: (u) => u.created_at || '', dir: 'desc', str: true },
   last_active: { get: (u) => lastActive(u) || '', dir: 'desc', str: true },
@@ -1032,7 +1049,7 @@ function viewUsers() {
     el('p', { style: 'margin:0' }, el('strong', { text: 'Subscribers: ' }), summaryParts.join(' · '),
       ' ', tip('Counted from the list below. Active means a paid subscription that has not expired. Trial means free scans only.'))));
 
-  const search = el('input', { type: 'text', class: 'input-search', placeholder: 'Filter by email…', style: 'min-width:220px' });
+  const search = el('input', { type: 'text', class: 'input-search', placeholder: 'Filter by name or email…', style: 'min-width:220px' });
   search.value = C.usersQuery;
   const countEl = el('p', { class: 'muted small', style: 'margin:8px 0' });
   const tableSlot = el('div', {});
@@ -1070,7 +1087,7 @@ function viewUsers() {
   const renderTable = () => {
     const q = C.usersQuery.trim().toLowerCase();
     let list = (C.users || []).slice();
-    if (q) list = list.filter((u) => (u.email || '').toLowerCase().includes(q));
+    if (q) list = list.filter((u) => (u.email || '').toLowerCase().includes(q) || repName(u).toLowerCase().includes(q));
     list = list.filter((u) => planMatchesFilter(u, planFilter()));
     const s = USER_SORTS[C.usersSort.key] || USER_SORTS.created_at;
     const mul = C.usersSort.dir === 'asc' ? 1 : -1;
@@ -1089,15 +1106,17 @@ function viewUsers() {
         lapsed: 'No lapsed subscribers', billing: 'No billing issues',
       };
       tableSlot.append(q
-        ? emptyState('No matching users', 'Nobody’s email contains “' + C.usersQuery.trim() + '”' +
+        ? emptyState('No matching users', 'Nobody’s name or email contains “' + C.usersQuery.trim() + '”' +
           (planFilter() === 'all' ? '.' : ' with this plan filter.'))
         : emptyState(EMPTY_BY_FILTER[planFilter()] || 'No matching users', 'Nobody matches this filter right now.'));
       return;
     }
     tableSlot.append(buildTable(
       [
+        sortableTh('name', 'Name'),
         sortableTh('email', 'Email'),
         sortableTh('plan', 'Plan'),
+        sortableTh('department', 'Department'),
         sortableTh('created_at', 'Joined'),
         sortableTh('last_active', 'Last active'),
         sortableTh('deal_count', 'Deals', 'num'),
@@ -1110,8 +1129,10 @@ function viewUsers() {
         rowClass: 'clickable',
         onclick: () => nav('user/' + u.user_id + '/overview'),
         cells: [
+          repName(u) ? el('span', {}, repName(u)) : el('span', { class: 'muted' }, u.email || '—'),
           el('span', {}, u.email || '—', userBadges(u, true)),
           u.plan_summary ? planKindBadge(u.plan_summary, u.free_scans) : (planBadge(u.plan) || 'Standard'),
+          departmentLabel(u.department) || '',
           relTimeEl(u.created_at),
           relTimeEl(lastActive(u)),
           intFmt(u.deal_count),
@@ -1160,7 +1181,9 @@ function viewUserDetail() {
   }
 
   wrap.append(el('div', { class: 'page-head', style: 'margin-top:10px' },
-    el('h1', { text: row.email || d.userId }),
+    el('div', {},
+      el('h1', { text: repName(row) || row.email || d.userId }),
+      repName(row) && row.email ? el('p', { class: 'muted', style: 'margin:2px 0 0', text: row.email }) : null),
     el('span', {}, userBadges(row))));
   if (d.error) wrap.append(el('p', { class: 'msg msg-err', text: 'Could not load details: ' + d.error }));
 
@@ -1173,6 +1196,89 @@ function viewUserDetail() {
   else if (d.tab === 'deleted') wrap.append(sectionDeleted(d));
   else wrap.append(sectionOverview(d, row));
   return wrap;
+}
+
+function sectionProfileCard(d, row) {
+  const card = el('div', { class: 'card' },
+    el('div', { class: 'card-title' }, el('h2', { text: 'Profile' })));
+  // The values this card was loaded with: the save sends only what Austin
+  // changed, each with its loaded value, so a change the rep made since is
+  // refused (409) rather than overwritten. Not saveable until user_detail
+  // has loaded for this person (and never after a failed load).
+  const loaded = { first_name: row.first_name || null, last_name: row.last_name || null, department: row.department || null };
+  const ready = !!(d.data && d.data.aggregates && d.data.aggregates.user_id) && !d.error;
+  const firstIn = el('input', { type: 'text', maxlength: '60', autocomplete: 'off', value: row.first_name || '' });
+  const lastIn = el('input', { type: 'text', maxlength: '60', autocomplete: 'off', value: row.last_name || '' });
+  const deptSel = el('select', {});
+  const items = departmentItems();
+  // a department is never cleared: the blank choice only shows while none is set
+  if (!loaded.department) deptSel.append(el('option', { value: '', text: '' }));
+  for (const it of items) deptSel.append(el('option', { value: it.id, text: it.label }));
+  // a department the config no longer lists stays selectable
+  if (loaded.department && !items.some((it) => it.id === loaded.department)) {
+    deptSel.append(el('option', { value: loaded.department, text: loaded.department }));
+  }
+  deptSel.value = loaded.department || '';
+  const saveBtn = el('button', { class: 'btn btn-primary btn-small' }, 'Save profile');
+  const msg = el('p', { class: 'msg' });
+  // a name that had a value cannot be emptied, and Save stays off until
+  // something actually differs from what was loaded
+  const sync = () => {
+    const emptied = (loaded.first_name && !firstIn.value.trim()) || (loaded.last_name && !lastIn.value.trim());
+    const edited = firstIn.value.trim() !== (loaded.first_name || '')
+      || lastIn.value.trim() !== (loaded.last_name || '')
+      || (!!deptSel.value && deptSel.value !== (loaded.department || ''));
+    saveBtn.disabled = !ready || !!emptied || !edited;
+  };
+  firstIn.addEventListener('input', sync);
+  lastIn.addEventListener('input', sync);
+  deptSel.addEventListener('change', sync);
+  sync();
+  saveBtn.addEventListener('click', async () => {
+    const send = { user_id: d.userId, expected: {} };
+    const f = firstIn.value.trim(); const l = lastIn.value.trim();
+    if (f !== (loaded.first_name || '')) { send.first_name = f; send.expected.first_name = loaded.first_name; }
+    if (l !== (loaded.last_name || '')) { send.last_name = l; send.expected.last_name = loaded.last_name; }
+    if (deptSel.value && deptSel.value !== (loaded.department || '')) { send.department = deptSel.value; send.expected.department = loaded.department; }
+    saveBtn.disabled = true;
+    setMsg(msg, 'info', 'Saving…');
+    try {
+      const resp = await adminApi('set_user_profile', send);
+      const p = (resp && resp.profile) || {};
+      const apply = (r) => { r.first_name = p.first_name || null; r.last_name = p.last_name || null; r.department = p.department || null; };
+      apply(row);
+      if (d.data && d.data.aggregates && d.data.aggregates.user_id) apply(d.data.aggregates);
+      const cached = (C.users || []).find((x) => x.user_id === d.userId);
+      if (cached) apply(cached);
+      if (state.cache && state.cache.users) {
+        const u = state.cache.users.find((x) => x.user_id === d.userId);
+        if (u) apply(u);
+      }
+      setMsg(msg, 'ok', '');
+      toast('ok', 'Profile saved.');
+      render();
+    } catch (e) {
+      if (e.handled) return;
+      if (e.code === 'stale') {
+        toast('err', 'This rep changed their profile. Reloaded.');
+        d.data = null;
+        loadUsers(true);
+        loadDetail(d.userId);
+        render();
+        return;
+      }
+      setMsg(msg, 'err', e.message);
+      sync();
+    }
+  });
+  card.append(
+    el('div', { class: 'row' },
+      el('div', { class: 'field' }, el('label', { text: 'First name' }), firstIn),
+      el('div', { class: 'field' }, el('label', { text: 'Last name' }), lastIn),
+      el('div', { class: 'field' }, el('label', { text: 'Department' }), deptSel)),
+    el('p', { class: 'field-hint', text: 'Changing a department never changes this rep’s rates.' }),
+    el('div', { class: 'btn-row' }, saveBtn), msg);
+  return card;
 }
 
 function sectionOverview(d, row) {
@@ -1201,6 +1307,9 @@ function sectionOverview(d, row) {
   aggCard.append(el('dl', { class: 'agg-grid' }, items.map(([k, v]) =>
     el('div', { class: 'agg-item' }, el('dt', { text: k }), el('dd', { text: v })))));
   root.append(aggCard);
+
+  // -- profile (R19: first name, last name, department) --
+  root.append(sectionProfileCard(d, row));
 
   // -- admin note --
   const noteCard = el('div', { class: 'card' },
@@ -4515,6 +4624,7 @@ function viewSettings() {
   wrap.append(purpose('App-wide controls: scanning and its cost ceilings, what users see in the app, and who can use this panel.'));
   if (C.configErr) wrap.append(el('p', { class: 'msg msg-err', text: C.configErr }));
   wrap.append(settingsScanning());
+  wrap.append(settingsDepartments());
   wrap.append(settingsApp());
   wrap.append(settingsAdmins());
   return wrap;
@@ -4660,6 +4770,83 @@ function ccWhatsNew() {
   if (typeof v.version === 'string') return v;
   if (Number.isInteger(v.build)) return v;
   return undefined;
+}
+
+// R19: the departments a rep can pick in setup and the rates each starts
+// with. Only new reps are affected; nothing is deleted from here.
+const DEPT_RATES = [['new', 'New'], ['upgrade', 'Upgrade'], ['voa', 'VOA'], ['pender', 'Pender']];
+
+function deptIdFromLabel(label, taken) {
+  let base = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!/^[a-z]/.test(base)) base = base ? 'd_' + base : '';
+  base = base.slice(0, 32);
+  if (!base) return '';
+  let id = base;
+  for (let i = 2; taken.has(id); i++) {
+    const suffix = '_' + i;
+    id = base.slice(0, 32 - suffix.length) + suffix;
+  }
+  return id;
+}
+
+function settingsDepartments() {
+  const card = el('div', { class: 'card' },
+    el('div', { class: 'card-title' }, el('h2', { text: 'Departments' }),
+      tip('The departments a rep can pick during setup, and the rates each one starts with.')));
+  if (C.clientConfigErr) card.append(el('p', { class: 'msg msg-err', text: C.clientConfigErr }));
+  if (!C.clientConfig) { card.append(skeletonRows(3, 20)); return card; }
+
+  // rows: stored ones keep their id; added ones get theirs at save time
+  const rows = departmentItems().map((it) => ({
+    id: it.id,
+    labelIn: el('input', { type: 'text', maxlength: '60', value: it.label || '' }),
+    rateIns: DEPT_RATES.map(([k]) => el('input', { type: 'number', min: '0', max: '100', step: '0.01', class: 'input-small', style: 'width:76px', value: String((it.rates || {})[k] ?? '') })),
+  }));
+  const list = el('div', {});
+  const paintRow = (r) => el('div', { class: 'setting-row' },
+    el('div', { class: 'field', style: 'flex:1;min-width:140px' }, el('label', { text: 'Label' }), r.labelIn),
+    DEPT_RATES.map(([, text], i) => el('div', { class: 'field' }, el('label', { text }), r.rateIns[i])));
+  rows.forEach((r) => list.append(paintRow(r)));
+
+  const addBtn = el('button', { class: 'btn btn-small' }, 'Add department');
+  addBtn.addEventListener('click', () => {
+    const r = {
+      id: null,
+      labelIn: el('input', { type: 'text', maxlength: '60', value: '' }),
+      rateIns: DEPT_RATES.map(() => el('input', { type: 'number', min: '0', max: '100', step: '0.01', class: 'input-small', style: 'width:76px', value: '' })),
+    };
+    rows.push(r);
+    list.append(paintRow(r));
+    r.labelIn.focus();
+  });
+  const saveBtn = el('button', { class: 'btn btn-primary btn-small' }, 'Save');
+  const msg = el('p', { class: 'msg' });
+  saveBtn.addEventListener('click', () => {
+    const taken = new Set(rows.filter((r) => r.id).map((r) => r.id));
+    const items = rows.map((r) => {
+      const label = r.labelIn.value.trim();
+      let id = r.id;
+      if (!id) { id = deptIdFromLabel(label, taken); taken.add(id); }
+      const rates = {};
+      DEPT_RATES.forEach(([k], i) => {
+        const raw = r.rateIns[i].value.trim();
+        rates[k] = raw === '' ? null : Number(raw);
+      });
+      return { id, label, rates };
+    });
+    confirmModal({
+      title: 'Save departments?',
+      confirmLabel: 'Save',
+      body: 'These rates only apply to reps who finish setup from now on. No existing rep’s rates or deals change.',
+      onConfirm: async () => {
+        await adminApi('set_client_config', { key: 'departments', value: { items } });
+        toast('ok', 'Departments saved.');
+        loadClientConfig(true);
+      },
+    });
+  });
+  card.append(list, el('div', { class: 'btn-row' }, addBtn, saveBtn), msg);
+  return card;
 }
 
 function settingsApp() {
