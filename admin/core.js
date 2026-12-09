@@ -782,7 +782,7 @@ function openSearch() {
       return;
     }
     if (!hits.length) {
-      results.append(el('p', { class: 'search-empty', text: 'No matches. Users match on email; deals match on owner name, account number, or exact deal id.' }));
+      results.append(el('p', { class: 'search-empty', text: 'No matches. Users match on name or email; deals match on owner name, account number, or exact deal id.' }));
       return;
     }
     let lastGroup = '';
@@ -807,12 +807,13 @@ function openSearch() {
       if (seq !== searchSeq) return; // stale response
       const emailById = new Map(users.map((u) => [u.user_id, u.email || '']));
       const userHits = users
-        .filter((u) => (u.email || '').toLowerCase().includes(q))
+        .filter((u) => (u.email || '').toLowerCase().includes(q)
+          || [u.first_name, u.last_name].filter(Boolean).join(' ').toLowerCase().includes(q))
         .slice(0, 6)
         .map((u) => ({
           group: 'Users',
-          label: u.email || u.user_id,
-          sub: intFmt(u.deal_count) + ' deals',
+          label: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || u.user_id,
+          sub: [[u.first_name, u.last_name].filter(Boolean).length ? u.email : '', intFmt(u.deal_count) + ' deals'].filter(Boolean).join(' · '),
           go: () => nav('user/' + u.user_id + '/overview'),
         }));
       const dealHits = deals
