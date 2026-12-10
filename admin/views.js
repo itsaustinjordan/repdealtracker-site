@@ -11,7 +11,7 @@ const {
   normalizeConfig, configToMap,
   confirmModal, openLightbox,
   buildTable, skeletonRows, emptyState,
-  lineChart, sparkline, zeroFillDays,
+  lineChart, zeroFillDays,
   downloadBlob, toCSV,
   nav, render, probe,
   ensureUsers, ensureDealsIndex,
@@ -329,21 +329,6 @@ function purpose(text) { return el('p', { class: 'section-purpose', text }); }
 // ---------------------------------------------------------------------------
 // Loaders (cache-backed; force = refetch)
 // ---------------------------------------------------------------------------
-async function loadDashboard(force) {
-  if (C.dashboard && !force) return;
-  C.dashboardErr = '';
-  if (force) C.dashboard = null;
-  rerender('overview');
-  try {
-    C.dashboard = await adminApi('dashboard_stats');
-  } catch (e) {
-    if (e.handled) return;
-    C.dashboardErr = e.message;
-    C.dashboard = C.dashboard || null;
-  }
-  rerender('overview');
-}
-
 async function loadUsers(force) {
   if (C.users && !force) return;
   C.usersErr = '';
@@ -517,12 +502,12 @@ function rerender(name) {
 // Routing hooks
 // ---------------------------------------------------------------------------
 function routeToPath(route) {
-  if (!route) return 'overview';
+  if (!route) return 'today';
   return [route.name].concat(route.args).map(encodeURIComponent).join('/');
 }
 
 window.DT.onRoute = (route) => {
-  if (route.name === 'overview') loadDashboard(false);
+  if (route.name === 'today') window.DT.loadToday(false);
   if (route.name === 'users') { loadUsers(false); loadClientConfig(false).then(() => rerender('users')); }
   if (route.name === 'stats') { loadStats(false); loadHealth(false); }
   if (route.name === 'log' && C.log === null) loadLog(false);
@@ -770,6 +755,7 @@ window.DT.viewSignin = () => {
         probe();
       },
     },
+      el('div', { class: 'signin-brand' }, window.DT.brandMark(), el('span', {}, 'Deal Tracker', el('small', { text: 'Panel' }))),
       el('h1', { text: 'Admin sign-in' }),
       el('p', { class: 'muted small', text: 'Sign in with your Deal Tracker account. Only allowlisted admin accounts can enter.' }),
       el('label', { class: 'field' }, 'Email', email),
@@ -781,6 +767,7 @@ window.DT.viewSignin = () => {
 window.DT.viewDenied = () => {
   return el('div', { class: 'signin-wrap' },
     el('div', { class: 'card signin-card' },
+      el('div', { class: 'signin-brand' }, window.DT.brandMark(), el('span', {}, 'Deal Tracker', el('small', { text: 'Panel' }))),
       el('h1', { text: 'Not authorized' }),
       el('p', { text: 'This account is not authorized to use the admin panel.' }),
       el('button', {
@@ -805,156 +792,11 @@ window.DT.viewPanel = () => {
   else if (base.name === 'tools') wrap.append(viewTools());
   else if (base.name === 'log') wrap.append(viewLog());
   else if (base.name === 'settings') wrap.append(viewSettings());
-  else wrap.append(viewOverview());
+  else if (base.name === 'more') wrap.append(window.DT.viewMore());
+  else wrap.append(window.DT.viewToday());
   if (r.name === 'deal' && state.drawer) wrap.append(viewDrawer());
   return wrap;
 };
-
-// ---------------------------------------------------------------------------
-// OVERVIEW
-// ---------------------------------------------------------------------------
-function viewOverview() {
-  const wrap = el('div', {});
-  wrap.append(el('div', { class: 'page-head' },
-    el('h1', { text: 'Overview' }),
-    el('button', { class: 'btn btn-small', onclick: () => loadDashboard(true) }, '↻ Refresh')));
-  wrap.append(purpose('The health of the app right now — today’s scanning, cost against the monthly budget, and anything that needs attention.'));
-
-  if (C.dashboardErr) wrap.append(el('p', { class: 'msg msg-err', text: C.dashboardErr }));
-  const d = C.dashboard;
-  if (!d) {
-    const grid = el('div', { class: 'stat-grid' });
-    for (let i = 0; i < 5; i++) grid.append(el('div', { class: 'skeleton skel-stat' }));
-    wrap.append(grid, el('div', { class: 'skeleton skel-block' }));
-    return wrap;
-  }
-
-  // --- status callouts (only when something is abnormal) ---
-  if (d.scanning_enabled === false) {
-    wrap.append(el('div', { class: 'callout callout-danger' },
-      el('div', { class: 'callout-body' },
-        el('strong', { text: 'Scanning is OFF for every user' }),
-        'The kill switch is flipped — every scan attempt fails until it’s re-enabled.'),
-      el('button', { class: 'btn btn-danger', onclick: () => nav('settings') }, 'Open Settings')));
-  } else if (d.scanning_enabled === null) {
-    // unknown ≠ default — say so explicitly, never assume ON or OFF.
-    wrap.append(el('div', { class: 'callout callout-warning' },
-      el('div', { class: 'callout-body' },
-        el('strong', { text: 'Kill-switch state unknown' }),
-        'The backend did not return scanning_enabled. Scanning may or may not be running — check Settings.'),
-      el('button', { class: 'btn', onclick: () => nav('settings') }, 'Open Settings')));
-  }
-  if (d.budget_tripped) {
-    wrap.append(el('div', { class: 'callout callout-danger' },
-      el('div', { class: 'callout-body' },
-        el('strong', { text: 'Monthly budget reached — scanning is blocked' }),
-        'Estimated Claude spend this month (' + money(d.mtd_cost_usd) + ') has hit the ' + money(d.monthly_budget_usd) +
-        ' ceiling. Scans fail until the month rolls over or the budget is raised.'),
-      el('button', { class: 'btn btn-danger', onclick: () => nav('settings') }, 'Raise budget')));
-  } else if (d.monthly_budget_usd != null && d.monthly_budget_usd > 0 && d.mtd_cost_usd / d.monthly_budget_usd >= 0.8) {
-    wrap.append(el('div', { class: 'callout callout-warning' },
-      el('div', { class: 'callout-body' },
-        el('strong', { text: 'Approaching the monthly budget' }),
-        money(d.mtd_cost_usd) + ' of ' + money(d.monthly_budget_usd) + ' estimated spend used. At the ceiling, scanning stops for everyone.'),
-      el('button', { class: 'btn', onclick: () => nav('settings') }, 'Review')));
-  }
-
-  // --- stat cards ---
-  const spark30 = zeroFillDays(d.sparkline_30d || [], 30, 'date', (key) => ({ date: key, total: 0 }));
-  const today = d.today || {};
-  const grid = el('div', { class: 'stat-grid' });
-
-  const stat = (label, tipText, value, delta, sparkEl) => {
-    const card = el('div', { class: 'stat-card' },
-      el('div', { class: 'stat-label' }, label, tip(tipText)),
-      el('div', { class: 'stat-value', text: value }));
-    if (delta) card.append(el('div', { class: 'stat-delta', text: delta }));
-    if (sparkEl) card.append(sparkEl);
-    return card;
-  };
-
-  grid.append(stat('Scans today', 'Pages scanned since midnight UTC. One scan is one page read successfully. The line below counts batches: one batch can hold several pages.',
-    intFmt(today.scans),
-    'Batches: ' + intFmt(today.success) + ' ok · ' + intFmt(today.failures) + ' failed · ' + intFmt(today.blocked) + ' blocked',
-    sparkline(spark30.map((r) => num(r.total)), 'var(--accent)')));
-
-  grid.append(stat('Fail rate 7d', 'Of scan batches that actually ran in the last 7 days (blocked ones don’t count), the share that failed with a parse or API error.',
-    d.fail_rate_7d == null ? '—' : pctFmt(d.fail_rate_7d),
-    d.fail_rate_7d == null ? 'no scans ran this week' : null));
-
-  grid.append(stat('Active today', 'Users who opened the app today (UTC) — counted by the app’s daily heartbeat, so dashboard-only opens count too.',
-    intFmt(d.active_today),
-    intFmt(d.active_7d) + ' active in the last 7 days'));
-
-  grid.append(stat('Signups 7d', 'New accounts created in the last 7 days.',
-    intFmt(d.signups_7d)));
-
-  const budgetCard = el('div', { class: 'stat-card' },
-    el('div', { class: 'stat-label' }, 'Cost this month', tip('Estimated Claude API spend for the current calendar month (UTC), from per-scan token counts at current pricing. The same number the automatic budget stop uses.')),
-    el('div', { class: 'stat-value', text: money(d.mtd_cost_usd) }));
-  if (d.monthly_budget_usd != null) {
-    const frac = d.monthly_budget_usd > 0 ? Math.min(1, d.mtd_cost_usd / d.monthly_budget_usd) : 1;
-    budgetCard.append(
-      el('div', { class: 'stat-delta', text: 'of ' + money(d.monthly_budget_usd) + ' budget' }),
-      el('div', { class: 'progress' + (frac >= 1 ? ' danger' : frac >= 0.8 ? ' warn' : ''), style: 'margin-top:6px' },
-        el('span', { style: 'width:' + (frac * 100).toFixed(1) + '%' })));
-  } else {
-    budgetCard.append(el('div', { class: 'stat-delta', text: 'budget unknown — check Settings' }));
-  }
-  grid.append(budgetCard);
-  wrap.append(grid);
-
-  // --- 30d chart ---
-  wrap.append(el('div', { class: 'card' },
-    el('div', { class: 'card-title' }, el('h2', { text: 'Scans — last 30 days' }),
-      tip('Pages scanned per UTC day. One scan is one page read successfully. The Stats tab breaks batches down by result.')),
-    lineChart([{ label: 'Scans', color: 'var(--accent)', area: true, points: spark30.map((r) => ({ x: r.date, y: num(r.total) })) }],
-      { height: 190, noLegend: true })));
-
-  // --- recent failures + recent actions ---
-  const cols2 = el('div', { class: 'stack', style: 'margin-top:16px' });
-  const failCard = el('div', { class: 'card' },
-    el('div', { class: 'card-title' }, el('h2', { text: 'Recent failures' }),
-      tip('The last 5 scan batches that didn’t succeed, all time. Click one to open that user.')));
-  const fails = d.recent_failures || [];
-  if (!fails.length) {
-    failCard.append(emptyState('No failures recorded', 'When a scan fails to parse or the API errors, it shows up here.'));
-  } else {
-    failCard.append(buildTable(
-      [{ label: 'When' }, { label: 'User' }, { label: 'Status' }, { label: 'Error' }],
-      fails.map((r) => ({
-        rowClass: 'clickable',
-        onclick: () => {
-          const u = (C.users || []).find((x) => x.email === r.email);
-          if (u) nav('user/' + u.user_id + '/overview'); else nav('users');
-        },
-        cells: [relTimeEl(r.created_at), r.email || '—', statusPill(r.status), r.error_code || '—'],
-      }))));
-  }
-  cols2.append(failCard);
-
-  const actCard = el('div', { class: 'card' },
-    el('div', { class: 'card-title' }, el('h2', { text: 'Recent admin actions' }),
-      tip('The last 5 changes made through this panel. The Log tab has the full history.')));
-  const acts = d.recent_actions || [];
-  if (!acts.length) {
-    actCard.append(emptyState('Nothing yet', 'Every change made through this panel is recorded and will appear here.'));
-  } else {
-    actCard.append(buildTable(
-      [{ label: 'When' }, { label: 'Admin' }, { label: 'Action' }, { label: 'Target' }],
-      acts.map((r) => ({
-        rowClass: r.target_user_id ? 'clickable' : null,
-        onclick: r.target_user_id ? () => nav('user/' + r.target_user_id + '/overview') : null,
-        cells: [relTimeEl(r.created_at), r.admin_email || truncate(r.admin_user_id || '—', 13),
-          el('span', { class: 'badge badge-neutral', text: r.action }),
-          r.target_email || r.target_id || '—'],
-      }))));
-    actCard.append(el('p', { class: 'small', style: 'margin-top:8px' }, el('button', { class: 'btn-link', onclick: () => nav('log') }, 'Open the full log →')));
-  }
-  cols2.append(actCard);
-  wrap.append(cols2);
-  return wrap;
-}
 
 // ---------------------------------------------------------------------------
 // USERS (roster)
@@ -4674,7 +4516,7 @@ function settingsScanning() {
         const resp = await adminApi('get_config');
         C.config = normalizeConfig(resp);
         toast('ok', C.config.scanning_enabled === true ? 'Scanning enabled.' : 'Scanning disabled.');
-        C.dashboard = null; // overview callouts are stale now
+        C.today = null; window.DT.loadLive(true); // Today and the rail's live lines are stale now
         render();
       },
     });
@@ -4730,7 +4572,7 @@ function settingsScanning() {
       C.config = normalizeConfig(resp);
       budInput.value = typeof C.config.monthly_budget_usd === 'number' ? String(C.config.monthly_budget_usd) : '';
       setMsg(budMsg, 'ok', 'Saved.');
-      C.dashboard = null;
+      C.today = null; window.DT.loadLive(true);
     } catch (e) {
       if (!e.handled) setMsg(budMsg, 'err', e.message);
     }

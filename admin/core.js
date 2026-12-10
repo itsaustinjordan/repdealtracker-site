@@ -1,7 +1,8 @@
 /* Deal Tracker Admin v3 — core: constants, API, state, router, UI primitives
-   (toasts, modals, drawer shell, lightbox, tooltips, tables, charts), theme,
-   and global search. Views live in views.js (loaded after this file) and
-   reach everything through the DT namespace. Plain JS, no build step; the
+   (toasts, modals, drawer shell, lightbox, tooltips, tables, charts). The
+   shell (rail, tab bar, top bar, search, theme) lives in shell.js, Today in
+   today.js, the rest of the views in views.js (all loaded after this file)
+   and reach everything through the DT namespace. Plain JS, no build step; the
    only dependency is supabase-js from the CDN (loaded before this file). */
 (() => {
 'use strict';
@@ -42,12 +43,13 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const state = {
   view: 'loading',          // loading | signin | denied | panel
   signinMsg: '',
-  route: { name: 'overview', args: [] },
+  route: { name: 'today', args: [] },
   baseRoute: null,          // last non-drawer route (drawer renders over it)
   sessionUserId: null,      // for cannot-remove-self affordances
+  sessionEmail: null,       // the account chip in the shell
   cache: {
-    dashboard: null,        // dashboard_stats response
-    dashboardErr: '',
+    live: null,             // shell.js: dashboard_stats + the update wall (rail foot, Today)
+    today: null,            // today.js: the figures on Today
     users: null,            // list_users rows
     usersErr: '',
     usersQuery: '',
@@ -88,6 +90,7 @@ async function adminApi(action, params = {}) {
     throw new ApiError('unauthorized', 'Not signed in', true);
   }
   state.sessionUserId = session.user ? session.user.id : null;
+  state.sessionEmail = session.user ? session.user.email : null;
   let res;
   try {
     res = await fetch(ADMIN_API, {
@@ -469,7 +472,7 @@ function emptyState(title, body) {
 }
 
 // ---------------------------------------------------------------------------
-// SVG charts — hand-rolled line/area with hover tooltips, and sparklines.
+// SVG charts — hand-rolled line/area with hover tooltips.
 // series: [{label, color (css var name or color), points: [{x, y}]}] where x
 // is a label (date). All series share the x domain of the first series.
 // ---------------------------------------------------------------------------
@@ -566,30 +569,6 @@ function lineChart(series, opts = {}) {
   return wrap;
 }
 
-function sparkline(values, color) {
-  const W = 120, H = 30, PAD = 2;
-  const n = values.length;
-  const maxY = Math.max(1, ...values);
-  const x = (i) => (n <= 1 ? PAD : PAD + (i * (W - 2 * PAD)) / (n - 1));
-  const y = (v) => PAD + (H - 2 * PAD) * (1 - v / maxY);
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  const pts = values.map((v, i) => x(i) + ',' + y(v)).join(' ');
-  const poly = document.createElementNS(svgNS, 'polyline');
-  poly.setAttribute('points', pts);
-  poly.setAttribute('fill', 'none');
-  poly.setAttribute('stroke', color);
-  poly.setAttribute('stroke-width', '1.6');
-  const area = document.createElementNS(svgNS, 'polygon');
-  area.setAttribute('points', x(0) + ',' + y(0) + ' ' + pts + ' ' + x(n - 1) + ',' + y(0));
-  area.setAttribute('fill', color);
-  area.setAttribute('fill-opacity', '0.13');
-  svg.append(area, poly);
-  return el('div', { class: 'stat-spark' }, svg);
-}
-
 // Zero-fill a per-day array over the trailing N UTC days.
 // rows: [{date|day: 'YYYY-MM-DD', ...}]; blank(dayStr) builds an empty row.
 function zeroFillDays(rows, days, keyField, blank) {
@@ -630,18 +609,23 @@ function toCSV(rows) {
 }
 
 // ---------------------------------------------------------------------------
-// Hash router — #/overview, #/users, #/user/{id}/{tab}, #/deal/{id},
-// #/stats, #/tools/{tab}, #/log, #/settings. Back/forward + refresh work;
-// the deal drawer layers over the remembered base route.
+// Hash router — #/today, #/users, #/user/{id}/{tab}, #/deal/{id}, #/stats,
+// #/tools/{tab}, #/log, #/settings, #/more. Back/forward + refresh work; the
+// deal drawer layers over the remembered base route. route.name is the screen
+// views.js draws; route.nav is the rail item it lights. Problems, Messages and
+// Updates draw the screens that hold them until their own views arrive.
 // ---------------------------------------------------------------------------
+const NAV_OF = { today: 'today', users: 'reps', user: 'reps', stats: 'trends', tools: 'tools', log: 'tools', settings: 'settings', more: 'more' };
+const SCREEN_OF = { problems: 'stats', messages: 'settings', updates: 'settings' };
+
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
   const parts = h.split('/').filter(Boolean).map(decodeURIComponent);
-  if (!parts.length) return { name: 'overview', args: [] };
-  const name = parts[0];
-  const known = ['overview', 'users', 'user', 'deal', 'stats', 'tools', 'log', 'settings'];
-  if (!known.includes(name)) return { name: 'overview', args: [] };
-  return { name, args: parts.slice(1) };
+  const hash = parts[0];
+  if (Object.hasOwn(SCREEN_OF, hash)) return { name: SCREEN_OF[hash], args: parts.slice(1), nav: hash };
+  if (hash === 'deal') return { name: 'deal', args: parts.slice(1) };
+  if (Object.hasOwn(NAV_OF, hash)) return { name: hash, args: parts.slice(1), nav: NAV_OF[hash] };
+  return { name: 'today', args: [], nav: 'today' };
 }
 
 function nav(path) {
@@ -661,65 +645,6 @@ function handleRoute() {
 
 window.addEventListener('hashchange', handleRoute);
 
-// ---------------------------------------------------------------------------
-// Theme toggle (manual choice persisted; system preference is the default)
-// ---------------------------------------------------------------------------
-const themeBtn = document.getElementById('theme-toggle');
-themeBtn.addEventListener('click', () => {
-  const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-  const next = cur === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  try { localStorage.setItem('dt-admin-theme', next); } catch (e) { /* private mode */ }
-});
-
-// ---------------------------------------------------------------------------
-// Shell chrome: sidebar nav, mobile toggle, sign-out
-// ---------------------------------------------------------------------------
-const shellEl = document.getElementById('shell');
-const sidenavEl = document.getElementById('sidenav');
-const sidefootEl = document.getElementById('sidefoot');
-const navToggle = document.getElementById('nav-toggle');
-const navBackdrop = document.getElementById('sidebar-backdrop');
-const signoutBtn = document.getElementById('signout');
-const searchOpenBtn = document.getElementById('search-open');
-const appEl = document.getElementById('app');
-
-const NAV_ITEMS = [
-  ['overview', 'Overview', '⌂'],
-  ['users', 'Users', '👥'],
-  ['stats', 'Stats', '📈'],
-  ['tools', 'Tools', '🛠'],
-  ['log', 'Log', '☰'],
-  ['settings', 'Settings', '⚙'],
-];
-
-function renderNav() {
-  sidenavEl.textContent = '';
-  const active = state.route.name === 'user' ? 'users'
-    : state.route.name === 'deal' ? (state.baseRoute ? (state.baseRoute.name === 'user' ? 'users' : state.baseRoute.name) : 'users')
-      : state.route.name;
-  for (const [id, label, ico] of NAV_ITEMS) {
-    sidenavEl.append(el('button', {
-      class: 'side-link' + (active === id ? ' active' : ''),
-      onclick: () => { closeMobileNav(); nav(id); },
-    }, el('span', { class: 'side-ico', text: ico }), label));
-  }
-  sidefootEl.textContent = '';
-  sidefootEl.append(el('span', { text: 'repdealtracker.app · admin' }));
-}
-
-function openMobileNav() { shellEl.classList.add('nav-open'); navBackdrop.hidden = false; }
-function closeMobileNav() { shellEl.classList.remove('nav-open'); navBackdrop.hidden = true; }
-navToggle.addEventListener('click', () => {
-  if (shellEl.classList.contains('nav-open')) closeMobileNav(); else openMobileNav();
-});
-navBackdrop.addEventListener('click', closeMobileNav);
-
-signoutBtn.addEventListener('click', async () => {
-  await db.auth.signOut().catch(() => {});
-  resetToSignin('');
-});
-
 db.auth.onAuthStateChange((event) => {
   if (event === 'SIGNED_OUT' && state.view !== 'signin') resetToSignin('');
 });
@@ -737,8 +662,7 @@ function resetToSignin(msg) {
 }
 
 // ---------------------------------------------------------------------------
-// Global search (⌘K / topbar button): users from the cached roster, deals
-// from list_deals_index (cached 5 min), debounced; grouped; Enter opens.
+// Caches the global search (shell.js) and the views read through
 // ---------------------------------------------------------------------------
 const DEALS_INDEX_TTL = 5 * 60 * 1000;
 
@@ -758,146 +682,13 @@ async function ensureUsers() {
   return state.cache.users;
 }
 
-// At most one search overlay can ever exist: ⌘K (or the topbar button) while
-// it is open refocuses and selects the existing input instead of stacking a
-// second palette — native command-palette behavior. The isConnected check
-// covers a wrap removed by an outside path (e.g. the sign-out layer clear)
-// without close() running; its stale document keydown listener is detached
-// before a fresh overlay is built.
-let searchOverlay = null; // { wrap, input, close }
-
-function openSearch() {
-  if (searchOverlay) {
-    if (searchOverlay.wrap.isConnected) {
-      searchOverlay.input.focus();
-      searchOverlay.input.select();
-      return;
-    }
-    searchOverlay.close();
-  }
-  const input = el('input', { type: 'text', placeholder: 'Search users and deals…', autocomplete: 'off', spellcheck: 'false' });
-  const results = el('div', { class: 'search-results' },
-    el('p', { class: 'search-empty', text: 'Type to search every user and every deal (owner or account #). Deals refresh every 5 minutes.' }));
-  const modal = el('div', { class: 'search-modal' },
-    el('div', { class: 'search-input-row' }, el('span', { class: 'search-fake-icon', text: '⌕' }), input, el('kbd', { text: 'esc' })),
-    results);
-  const wrap = openLayer(modal, () => close());
-  const close = () => {
-    wrap.remove();
-    document.removeEventListener('keydown', onKey);
-    // only clear the guard if it still points at THIS overlay — a stale
-    // close() run late must not unguard a newer one
-    if (searchOverlay && searchOverlay.close === close) searchOverlay = null;
-  };
-
-  let hits = [];
-  let sel = 0;
-  let debounceTimer = null;
-  let searchSeq = 0;
-
-  const renderHits = () => {
-    results.textContent = '';
-    if (!input.value.trim()) {
-      results.append(el('p', { class: 'search-empty', text: 'Type to search every user and every deal (owner or account #).' }));
-      return;
-    }
-    if (!hits.length) {
-      results.append(el('p', { class: 'search-empty', text: 'No matches. Users match on name or email; deals match on owner name, account number, or exact deal id.' }));
-      return;
-    }
-    let lastGroup = '';
-    hits.forEach((h, i) => {
-      if (h.group !== lastGroup) {
-        results.append(el('div', { class: 'search-group', text: h.group }));
-        lastGroup = h.group;
-      }
-      const btn = el('button', { class: 'search-hit' + (i === sel ? ' sel' : ''), onclick: () => { close(); h.go(); } },
-        el('span', { class: 'hit-main' }, h.label),
-        el('span', { class: 'hit-sub', text: h.sub || '' }));
-      results.append(btn);
-    });
-  };
-
-  const runSearch = async () => {
-    const q = input.value.trim().toLowerCase();
-    const seq = ++searchSeq;
-    if (!q) { hits = []; renderHits(); return; }
-    try {
-      const [users, deals] = await Promise.all([ensureUsers(), ensureDealsIndex()]);
-      if (seq !== searchSeq) return; // stale response
-      const emailById = new Map(users.map((u) => [u.user_id, u.email || '']));
-      const userHits = users
-        .filter((u) => (u.email || '').toLowerCase().includes(q)
-          || [u.first_name, u.last_name].filter(Boolean).join(' ').toLowerCase().includes(q))
-        .slice(0, 6)
-        .map((u) => ({
-          group: 'Users',
-          label: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || u.user_id,
-          sub: [[u.first_name, u.last_name].filter(Boolean).length ? u.email : '', intFmt(u.deal_count) + ' deals'].filter(Boolean).join(' · '),
-          go: () => nav('user/' + u.user_id + '/overview'),
-        }));
-      const dealHits = deals
-        .filter((d) => {
-          if (String(d.id).toLowerCase() === q) return true;
-          if (typeof d.account_number === 'string' && d.account_number.toLowerCase().includes(q)) return true;
-          const owners = Array.isArray(d.owner_names) ? d.owner_names : [];
-          return owners.some((o) => typeof o === 'string' && o.toLowerCase().includes(q));
-        })
-        .slice(0, 10)
-        .map((d) => {
-          const owners = Array.isArray(d.owner_names) ? d.owner_names : [];
-          const owner = typeof owners[0] === 'string' ? owners[0] : '(no owner)';
-          return {
-            group: 'Deals',
-            label: owner + (d.cancelled ? ' · cancelled' : ''),
-            sub: fmtISODate(d.deal_date) + ' · ' + money(d.volume) + ' · ' + (emailById.get(d.user_id) || ''),
-            go: () => nav('deal/' + d.id),
-          };
-        });
-      hits = userHits.concat(dealHits);
-      sel = 0;
-      renderHits();
-    } catch (e) {
-      if (e && e.handled) { close(); return; }
-      if (seq !== searchSeq) return;
-      results.textContent = '';
-      results.append(el('p', { class: 'search-empty msg-err', text: 'Search failed: ' + e.message }));
-    }
-  };
-
-  input.addEventListener('input', () => {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(runSearch, 200);
-  });
-  const onKey = (e) => {
-    if (e.key === 'Escape') { close(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(hits.length - 1, sel + 1); renderHits(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); renderHits(); }
-    else if (e.key === 'Enter' && hits[sel]) { close(); hits[sel].go(); }
-  };
-  document.addEventListener('keydown', onKey);
-  searchOverlay = { wrap, input, close };
-  input.focus();
-}
-
-searchOpenBtn.addEventListener('click', openSearch);
-document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && state.view === 'panel') {
-    e.preventDefault();
-    openSearch();
-  }
-});
-
 // ---------------------------------------------------------------------------
-// Top-level render — delegates panel content to views.js
+// Top-level render — the chrome is shell.js, the panel content views.js
 // ---------------------------------------------------------------------------
+const appEl = document.getElementById('app');
+
 function render() {
-  const inPanel = state.view === 'panel';
-  signoutBtn.hidden = !(inPanel || state.view === 'denied');
-  themeBtn.hidden = false;
-  searchOpenBtn.hidden = !inPanel;
-  navToggle.hidden = !inPanel;
-  document.getElementById('sidebar').style.display = inPanel ? '' : 'none';
+  DT.renderChrome();
   appEl.textContent = '';
   if (state.view === 'loading') {
     appEl.append(el('div', { class: 'stack' },
@@ -907,7 +698,6 @@ function render() {
   }
   if (state.view === 'signin') { appEl.append(DT.viewSignin()); return; }
   if (state.view === 'denied') { appEl.append(DT.viewDenied()); return; }
-  renderNav();
   appEl.append(DT.viewPanel());
 }
 
@@ -918,6 +708,7 @@ async function init() {
   const { data: { session } } = await db.auth.getSession();
   if (!session) { resetToSignin(''); return; }
   state.sessionUserId = session.user ? session.user.id : null;
+  state.sessionEmail = session.user ? session.user.email : null;
   probe();
 }
 
@@ -946,13 +737,13 @@ window.DT = {
   configToMap, normalizeConfig,
   confirmModal, openLayer, closeTopLayer, openLightbox,
   buildTable, skeletonRows, emptyState,
-  lineChart, sparkline, zeroFillDays,
+  lineChart, zeroFillDays,
   downloadBlob, toCSV,
-  nav, render, renderNav, probe, resetToSignin,
-  ensureUsers, ensureDealsIndex, openSearch,
+  nav, render, probe, resetToSignin,
+  ensureUsers, ensureDealsIndex,
   init,
-  // views.js assigns these:
-  onRoute: null, viewSignin: null, viewDenied: null, viewPanel: null,
+  // shell.js, today.js and views.js assign these:
+  onRoute: null, renderChrome: null, viewSignin: null, viewDenied: null, viewPanel: null,
 };
 const DT = window.DT;
 })();

@@ -1,0 +1,246 @@
+/* Today (admin/today.js). Phone first; the Mac rules are at the end. The page
+   uses the shell's tokens from style.css, so light and dark follow. */
+
+.t-page a:hover { text-decoration: none; }
+.t-head { display: none; }
+.t-grid, .t-below { display: flex; flex-direction: column; gap: 12px; }
+.t-sk { display: block; height: 14px; width: 100%; max-width: 100%; margin: 6px 0; }
+.t-state { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.t-failed { font: 400 14px/20px var(--font); color: var(--text-2); }
+.t-retry { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.t-hero .t-retry { color: #fff; }
+/* the date line when the figures are old: the warning amber, with its retry */
+.top-title p.t-stale, .t-head p.t-stale { color: var(--warning); }
+.t-stale .t-retry { color: inherit; }
+
+/* the cards */
+.t-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.t-card > h3 { display: flex; align-items: center; gap: 8px; font: 600 13px/18px var(--font); letter-spacing: 0; color: var(--text-2); margin: 0 0 12px; }
+.t-card > h3 .sp { flex: 1; }
+.t-card > h3 a, .t-more { color: var(--accent); font: 600 13px/18px var(--font); display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; padding: 13px 0; margin: -13px 0; }
+.t-card[id] { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 78px); }
+.t-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font: 600 11px/16px var(--font); white-space: nowrap; vertical-align: 1px; }
+.t-why { font-size: 13px; line-height: 19px; color: var(--text-2); margin-top: 12px; }
+.t-rows { display: flex; flex-direction: column; }
+.t-row { display: flex; align-items: center; gap: 12px; padding: 11px 0; min-height: 44px; border-top: 1px solid var(--border); min-width: 0; color: var(--text); }
+.t-rows .t-row:first-child { border-top: 0; padding-top: 2px; }
+.t-rows .t-row:last-child { padding-bottom: 2px; }
+.t-rows.snug .t-row { padding: 9px 0; }
+.t-rows.snug .t-row:first-child { padding-top: 2px; }
+.t-row .tx { min-width: 0; flex: 1; }
+.t-row .tx .t { font-weight: 600; font-size: 15px; line-height: 21px; }
+.t-row .tx .s { font-size: 13px; line-height: 18px; color: var(--text-2); }
+.t-bar3 { width: 3px; align-self: stretch; border-radius: 3px; background: var(--border-strong); flex: none; }
+.t-bar3.bad { background: var(--danger); }
+.t-bar3.warn { background: var(--warn-fill); }
+.tline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.t-av { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text); display: inline-grid; place-items: center; font: 600 12px/1 var(--font); flex: none; }
+.t-av.sm { display: none; width: 26px; height: 26px; font-size: 10.5px; }
+.steps4 { display: inline-flex; gap: 4px; align-items: center; }
+.steps4 i { width: 14px; height: 5px; border-radius: 3px; background: var(--surface-2); }
+.steps4 i.on { background: var(--accent-fill); }
+.steps4 i.done { background: var(--success-fill); }
+
+/* the ink card: the scan corners frame the one figure that matters */
+.t-hero {
+  position: relative; display: block; border-radius: var(--r-ink); padding: 18px 20px 15px; color: #fff; overflow: hidden; cursor: pointer;
+  background: radial-gradient(120% 150% at 0% 0%, #262D42 0%, var(--ink-1) 46%, var(--ink-0) 100%);
+  border: 1px solid var(--ink-edge); box-shadow: 0 28px 44px -28px rgba(61, 107, 255, .6);
+}
+.t-cn { position: absolute; width: 14px; height: 14px; border: 2px solid rgba(255, 255, 255, .5); }
+.t-cn:nth-child(1) { left: 10px; top: 10px; border-right: 0; border-bottom: 0; border-top-left-radius: 7px; }
+.t-cn:nth-child(2) { right: 10px; top: 10px; border-left: 0; border-bottom: 0; border-top-right-radius: 7px; }
+.t-cn:nth-child(3) { left: 10px; bottom: 10px; border-right: 0; border-top: 0; border-bottom-left-radius: 7px; }
+.t-cn:nth-child(4) { right: 10px; bottom: 10px; border-left: 0; border-top: 0; border-bottom-right-radius: 7px; }
+.t-hc { display: flex; gap: 18px; align-items: flex-end; }
+.t-hc-l { flex: none; }
+.t-lbl { font: 600 13px/18px var(--font); color: var(--on-ink-2); }
+.t-num { font: 700 50px/48px var(--fig); letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin: 3px 0 5px; }
+.t-sub { font-size: 13.5px; line-height: 19px; color: var(--on-ink-2); }
+.t-sub b { color: #fff; }
+.t-sub a { color: #fff; font-weight: 600; border-bottom: 1px solid rgba(255, 255, 255, .35); }
+.t-mac { display: none; }
+.t-hc-r { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; padding-right: 6px; }
+.t-bars { position: relative; display: flex; align-items: flex-end; gap: 3px; height: 60px; width: 100%; max-width: 178px; }
+.t-bars i { flex: 1; min-width: 0; position: relative; border-radius: 3px 3px 1px 1px; background: rgba(255, 255, 255, .22); }
+.t-bars i.wk { margin-left: 3px; }
+.t-bars i.f::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; border-radius: 3px 3px 0 0; background: #F1655B; }
+.t-bars i.t { background: var(--light); box-shadow: 0 0 18px 1px rgba(76, 120, 255, .75); z-index: 1; }
+/* the usual range for this weekday: a dashed zone drawn over today's bar, at the usual height */
+.t-usual-box { --min: 8px; position: absolute; z-index: 2; pointer-events: none; right: -5px; width: calc((100% - 45px) / 14 + 10px); height: max(var(--span), var(--min)); bottom: calc(var(--mid) - max(var(--span), var(--min)) / 2); border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px dashed rgba(255, 255, 255, .55); }
+.t-bars-cap { display: flex; justify-content: space-between; width: 100%; max-width: 178px; font: 500 11.5px/15px var(--font); color: var(--on-ink-3); margin-top: 5px; }
+.t-bars-cap b { color: #fff; font-weight: 600; }
+.t-usual { font-size: 13.5px; line-height: 19px; color: var(--on-ink-2); margin-top: 8px; }
+
+/* the board: every question as a figure in one ruled card */
+.t-board { padding: 3px 12px; }
+.t-brow { display: grid; grid-template-columns: 30% 35% 35%; padding: 11px 0 10px; }
+.t-brow + .t-brow { border-top: 1px solid var(--border); }
+.t-bc { display: block; padding-left: 10px; border-left: 1px solid var(--border); min-width: 0; color: var(--text); }
+.t-bc:first-child { padding-left: 0; border-left: 0; }
+.t-bc b { display: block; font: 700 28px/30px var(--fig); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.t-bc span { display: block; font: 500 13px/17px var(--font); margin-top: 2px; white-space: nowrap; }
+.t-bc em { display: block; font-style: normal; font-size: 12.5px; line-height: 16px; color: var(--text-2); white-space: nowrap; }
+.t-bc b:empty { min-height: 30px; }
+.t-bc .t-failed { font: inherit; }
+.t-bc.bad b { color: var(--danger); }
+.t-sw { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.k-pay { background: var(--success-fill); }
+.k-free { background: var(--text-3); }
+.k-lapsed { background: var(--danger); }
+.t-boardfail { padding: 14px 4px; }
+
+/* needs you */
+.t-tight { padding: 13px 16px 9px; }
+.t-tight > h3 { margin-bottom: 5px; }
+.t-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px; background: var(--danger); color: #fff; font: 700 12px/1 var(--font); padding: 0 6px; }
+.t-needs .t-row { padding: 8px 0; }
+.t-needs .t-row .tx .t, .t-needs .t-row .tx .s { overflow-wrap: anywhere; }
+.t-needs .t-row .tx .t { line-height: 20px; }
+.t-needs .t-row > svg { color: var(--text-3); }
+.t-needs .t-calm { padding: 4px 0 8px; font-weight: 600; color: var(--text); }
+.t-quiet { font-size: 13px; line-height: 18px; color: var(--text-2); padding: 8px 0 4px; }
+.t-rows + .t-quiet, .t-andmore + .t-quiet { border-top: 1px solid var(--border); margin-top: 6px; }
+
+/* on the app today */
+/* two columns, filled down the left and then the right (--rows is set by the script) */
+.t-who2 { container-type: inline-size; display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
+.t-who2 a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 0; min-width: 0; border-top: 1px solid var(--border); color: var(--text); }
+.t-who2 a.c1, .t-who2 a.c2 { border-top: 0; }
+.t-who2 .n { flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 18px; font-weight: 500; overflow-wrap: break-word; }
+.t-andmore { margin-top: 4px; }
+button.t-more { border: 0; background: none; cursor: pointer; }
+.t-who2 b { font: 700 14px/18px var(--fig); font-variant-numeric: tabular-nums; }
+.t-who2 b.bad { color: var(--danger); }
+.t-who2 b.dim { color: var(--text-3); }
+.t-who2 .mb { display: none; }
+
+/* the small cards */
+.t-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.t-mini { padding: 14px; }
+.t-mini > h3 { margin-bottom: 6px; }
+.t-mid { font: 700 24px/30px var(--fig); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t-mid small { font: 500 14px/20px var(--font); color: var(--text-2); letter-spacing: 0; margin-left: 3px; }
+.t-cap { font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 2px; min-height: 36px; margin-bottom: 10px; }
+.t-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; margin: 4px 0 10px; }
+.t-stack i { display: block; height: 100%; min-width: 4px; }
+.k-a { background: var(--accent-fill); }
+.k-b { background: color-mix(in srgb, var(--accent-fill) 50%, var(--surface-2)); }
+.k-c { background: color-mix(in srgb, var(--accent-fill) 22%, var(--surface-2)); }
+.k-d { background: var(--border-strong); }
+.t-prog { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-bottom: 10px; }
+.t-prog i { display: block; height: 100%; border-radius: 999px; background: var(--accent-fill); }
+.t-s3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.t-s3 a { display: block; padding-left: 12px; border-left: 1px solid var(--border); min-width: 0; color: var(--text); }
+.t-s3 a:first-child { padding-left: 0; border-left: 0; }
+.t-s3 b { display: flex; flex-wrap: wrap; align-items: center; column-gap: 7px; font: 700 20px/26px var(--fig); letter-spacing: -.02em; }
+.t-mid small, .t-s3 b small { white-space: nowrap; }
+.t-s3 b small { font: 500 12.5px/16px var(--font); color: var(--text-2); letter-spacing: 0; }
+.t-s3 span { display: block; font-size: 12.5px; line-height: 16px; color: var(--text-2); }
+
+/* under 350 px, or with the text made larger: the board goes two across */
+@media (max-width: 349px) {
+  .t-board { display: grid; grid-template-columns: 1fr 1fr; padding: 3px 12px; }
+  .t-brow { display: contents; }
+  .t-bc, .t-bc:first-child { padding: 10px 0 9px 10px; border-left: 1px solid var(--border); border-top: 1px solid var(--border); }
+  .t-bc:nth-child(odd), .t-brow + .t-brow .t-bc:nth-child(2) { padding-left: 0; border-left: 0; }
+  .t-brow + .t-brow .t-bc:first-child, .t-brow + .t-brow .t-bc:nth-child(3) { padding-left: 10px; border-left: 1px solid var(--border); }
+  .t-brow:first-child .t-bc:nth-child(-n+2) { border-top: 0; }
+  .t-who2 { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: 1fr; }
+  .t-who2 a.c2 { border-top: 1px solid var(--border); }
+}
+
+
+/* a wide phone or a narrow window: the days get the room the card has */
+@media (min-width: 600px) and (max-width: 999px) {
+  .t-hc { gap: 32px; }
+  .t-bars, .t-bars-cap { max-width: none; }
+}
+
+/* the Mac, with the rail: stacked as on the phone until the six-across strip fits */
+@media (min-width: 861px) {
+  .t-head { display: block; margin-bottom: 20px; }
+  .t-head h1 { font: 700 28px/34px var(--fig); letter-spacing: -.02em; }
+  .t-head p { font: 500 13px/16px var(--font); color: var(--text-2); }
+  .t-grid, .t-below { gap: 16px; }
+  .t-card { padding: 20px; }
+  .t-hero { padding: 24px 28px; }
+  .t-cn { width: 18px; height: 18px; }
+  .t-cn:nth-child(1) { left: 13px; top: 13px; }
+  .t-cn:nth-child(2) { right: 13px; top: 13px; }
+  .t-cn:nth-child(3) { left: 13px; bottom: 13px; }
+  .t-cn:nth-child(4) { right: 13px; bottom: 13px; }
+  .t-usual-box { --min: 12px; }
+  .t-board { padding: 4px 20px; }
+  .t-brow { padding: 16px 0 15px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .t-bc { padding-left: 20px; }
+  .t-bc:first-child { padding-left: 0; }
+  .t-bc b { font-size: 36px; line-height: 40px; }
+  .t-bc span { font-size: 14px; line-height: 20px; }
+  .t-bc em { font-size: 13px; line-height: 18px; }
+  .t-tight { padding: 20px; }
+  .t-tight > h3 { margin-bottom: 10px; }
+  .t-needs .t-row { padding: 12px 0; }
+  .t-mini { padding: 20px; }
+  .t-cap { min-height: 0; }
+  .t-who2 a { gap: 10px; }
+  .t-av.sm { display: inline-grid; }
+  .t-who2 .n { font-size: 14px; }
+  /* the name takes what it needs: the bar gives way first (to 48 px), then the chip goes (below), then the name wraps */
+  .t-who2 .mb { display: block; flex: 0 1000000 96px; min-width: 48px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+  .t-who2 .mb u { display: block; height: 100%; border-radius: 3px; background: var(--text-3); }
+  .t-who2 .mb u.bad { background: var(--danger); }
+  .t-who2 b { min-width: 22px; text-align: right; }
+}
+
+/* the ink card opens back out: the number and its lines on the left, the days on the right */
+@media (min-width: 1000px) {
+  .t-hero { padding: 30px 32px; display: grid; grid-template-columns: 250px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 44px; grid-template-areas: "l r" "u r"; }
+  .t-hc { display: contents; }
+  .t-hc-l { grid-area: l; }
+  .t-hc-r { grid-area: r; padding-right: 12px; align-items: stretch; }
+  .t-usual { grid-area: u; align-self: end; margin: 0; font-size: 14px; line-height: 21px; }
+  .t-num { font-size: 76px; line-height: 76px; margin: 6px 0 12px; }
+  .t-sub { font-size: 14px; line-height: 21px; }
+  .t-mac { display: inline; }
+  .t-bars { flex: 1; min-height: 150px; height: auto; max-width: none; gap: 7px; }
+  .t-bars i { border-radius: 5px 5px 2px 2px; }
+  .t-bars i.wk { margin-left: 5px; }
+  .t-bars i.f::before { height: 3px; }
+  .t-usual-box { right: -7px; width: calc((100% - 101px) / 14 + 14px); border-radius: 6px; }
+  .t-bars-cap { max-width: none; font-size: 12.5px; line-height: 16px; margin-top: 8px; }
+}
+@media (min-width: 1100px) {
+  .t-who2 { column-gap: 28px; }
+}
+
+/* wide enough for the six-across strip: Needs you full width under the board */
+@media (min-width: 1260px) {
+  .t-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: stretch; }
+  .t-grid > .t-hero { grid-column: 1 / 13; grid-row: 1; align-self: start; }
+  .t-grid > .t-board { grid-column: 1 / 13; grid-row: 2; }
+  .t-grid > .t-needs { grid-column: 1 / 13; grid-row: 3; }
+  .t-grid > .t-below { grid-column: 1 / 13; grid-row: 4; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: stretch; }
+  .t-below > .t-card { grid-column: span 5; order: 1; }
+  .t-below > .t-w7 { grid-column: span 7; }
+  .t-below > .t-two { display: contents; }
+  .t-below > .t-two > .t-card, .t-below > .t-switches { grid-column: span 4; order: 2; }
+  .t-board { padding: 4px 24px; display: grid; grid-template-columns: 1fr 1fr; }
+  .t-brow { padding: 16px 0 15px; }
+  .t-brow + .t-brow { border-top: 0; }
+  .t-brow + .t-brow .t-bc:first-child { padding-left: 24px; border-left: 1px solid var(--border-strong); }
+  .t-bc { padding-left: 24px; }
+  /* three to a four-column card: the budget reads "$1.05 of $50" on one line */
+  .t-s3 { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 9fr); }
+  .t-s3 a { padding-left: 8px; }
+  .t-s3 b { flex-wrap: nowrap; }
+}
+.t-s3 .dot.off { background: var(--text-3); }
+/* from 1440: the scans card stretches to match Needs you beside it, and the days take the height */
+@media (min-width: 1440px) {
+  .t-grid > .t-hero { grid-column: 1 / 9; grid-row: 1; align-self: stretch; }
+  .t-grid > .t-needs { grid-column: 9 / 13; grid-row: 1; }
+  .t-grid > .t-board { grid-row: 2; }
+  .t-grid > .t-below { grid-row: 3; }
+}
+@container (max-width: 560px) { .t-who2 .t-av.sm { display: none; } }

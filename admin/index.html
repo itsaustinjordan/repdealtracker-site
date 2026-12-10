@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<!-- RELEASE RULE: bump the ?v= query on style.css/core.js/views.js below on
+<!-- RELEASE RULE: bump the ?v= query on every stylesheet and script below on
      EVERY panel release. There is no build step and no service worker, so
      phones/PWA installs cache these assets hard — without a fresh query a
      device can render the previous version's CSS/JS against new HTML (the
-     v2-CSS-on-v3-HTML mobile mis-render). One number, all three links. -->
+     v2-CSS-on-v3-HTML mobile mis-render). One number, all the links. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -23,8 +23,8 @@
      never serve stale cached state — a cached kill-switch or budget readout
      is worse than a loading spinner. Installability + icons only. -->
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0f1420" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0C10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F3F4F7" media="(prefers-color-scheme: light)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="DT Admin">
@@ -33,7 +33,8 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
 
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="today.css?v=22">
 <script>
 // Theme boot — runs before first paint so there is no flash. Manual choice
 // (localStorage) wins; otherwise follow the system (prefers-color-scheme).
@@ -51,38 +52,23 @@
 </script>
 </head>
 <body>
-  <div id="shell">
-    <aside id="sidebar" aria-label="Navigation">
-      <div class="side-brand">
-        <img class="brand-logo" src="/android-chrome-192x192.png" alt="" width="26" height="26">
-        <span class="side-brand-text">Deal Tracker <span class="side-brand-sub">Admin</span></span>
+  <div id="shell" data-view="loading">
+    <aside id="rail" aria-label="Navigation">
+      <div class="rail-brand">
+        <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#0B0C10" stroke="rgba(255,255,255,.18)"/><path d="M10 14v-2.5A1.5 1.5 0 0 1 11.5 10H14M22 10h2.5a1.5 1.5 0 0 1 1.5 1.5V14M26 22v2.5a1.5 1.5 0 0 1-1.5 1.5H22M14 26h-2.5a1.5 1.5 0 0 1-1.5-1.5V22" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/><rect x="9" y="16.8" width="18" height="2.4" rx="1.2" fill="#3D6BFF"/></svg>
+        <span class="rail-name">Deal <i>Tracker</i><small>Panel</small></span>
       </div>
-      <nav id="sidenav" class="side-nav"></nav>
-      <div class="side-foot" id="sidefoot"></div>
+      <button id="rail-find" class="rail-find" type="button"></button>
+      <nav id="railnav" class="rail-nav"></nav>
+      <div id="railfoot" class="rail-foot"></div>
     </aside>
-    <div id="sidebar-backdrop" hidden></div>
     <div id="main-col">
-      <header id="topbar">
-        <button id="nav-toggle" class="btn btn-ghost btn-icon" type="button" aria-label="Menu" hidden>☰</button>
-        <!-- Top-bar brand: shown on mobile, where the sidebar brand is
-             off-canvas; the desktop top bar defers to the sidebar's. -->
-        <span class="topbar-brand">
-          <img class="brand-logo" src="/android-chrome-192x192.png" alt="" width="22" height="22">
-          <span class="topbar-brand-text">Deal Tracker <span class="side-brand-sub">Admin</span></span>
-        </span>
-        <button id="search-open" class="search-fake" type="button" hidden>
-          <span class="search-fake-icon" aria-hidden="true">⌕</span>
-          <span class="search-fake-label">Search users &amp; deals…</span>
-          <kbd class="search-fake-kbd">⌘K</kbd>
-        </button>
-        <div class="topbar-spacer"></div>
-        <button id="theme-toggle" class="btn btn-ghost btn-icon" type="button" title="Toggle light / dark" hidden>◐</button>
-        <button id="signout" class="btn btn-ghost" type="button" hidden>Sign out</button>
-      </header>
+      <header id="topbar"></header>
       <main id="app">
         <p class="boot-msg">Loading…</p>
       </main>
     </div>
+    <nav id="tabbar" aria-label="Navigation"></nav>
   </div>
   <div id="toasts" aria-live="polite"></div>
   <div id="layer"></div>
@@ -94,7 +80,9 @@
        then check it against the sha256 jsDelivr lists for the same file.
        Never go back to a floating "@2" address. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-  <script src="core.js?v=20"></script>
-  <script src="views.js?v=20"></script>
+  <script src="core.js?v=22"></script>
+  <script src="shell.js?v=22"></script>
+  <script src="today.js?v=22"></script>
+  <script src="views.js?v=22"></script>
 </body>
 </html>
