@@ -618,10 +618,15 @@ function toCSV(rows) {
 const NAV_OF = { today: 'today', users: 'reps', user: 'reps', stats: 'trends', tools: 'tools', log: 'tools', settings: 'settings', more: 'more' };
 const SCREEN_OF = { problems: 'stats', messages: 'settings', updates: 'settings' };
 
+// A screen in its own file registers in DT.screens (set up in the namespace
+// below): DT.screens[name] = { nav, view(route), onRoute(route), leave() }.
+// A registered name wins over SCREEN_OF and NAV_OF.
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
   const parts = h.split('/').filter(Boolean).map(decodeURIComponent);
   const hash = parts[0];
+  const own = Object.hasOwn(window.DT.screens, hash) ? window.DT.screens[hash] : null;
+  if (own) return { name: hash, args: parts.slice(1), nav: own.nav || hash };
   if (Object.hasOwn(SCREEN_OF, hash)) return { name: SCREEN_OF[hash], args: parts.slice(1), nav: hash };
   if (hash === 'deal') return { name: 'deal', args: parts.slice(1) };
   if (Object.hasOwn(NAV_OF, hash)) return { name: hash, args: parts.slice(1), nav: NAV_OF[hash] };
@@ -730,6 +735,7 @@ async function probe() {
 // Namespace for views.js
 // ---------------------------------------------------------------------------
 window.DT = {
+  screens: {},
   db, state, adminApi, ApiError,
   el, setMsg, tip, toast,
   intFmt, money, fmtCost, pctFmt, fmtBytes, fmtISODate, fmtDateTime, utcStr,

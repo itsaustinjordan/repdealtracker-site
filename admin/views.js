@@ -506,7 +506,14 @@ function routeToPath(route) {
   return [route.name].concat(route.args).map(encodeURIComponent).join('/');
 }
 
+let lastScreen = null;
 window.DT.onRoute = (route) => {
+  const screens = window.DT.screens;
+  if (lastScreen && lastScreen !== route.name && route.name !== 'deal' && screens[lastScreen] && screens[lastScreen].leave) {
+    screens[lastScreen].leave();
+  }
+  if (route.name !== 'deal') lastScreen = route.name;
+  if (Object.hasOwn(screens, route.name) && screens[route.name].onRoute) screens[route.name].onRoute(route);
   if (route.name === 'today') window.DT.loadToday(false);
   if (route.name === 'users') { loadUsers(false); loadClientConfig(false).then(() => rerender('users')); }
   if (route.name === 'stats') { loadStats(false); loadHealth(false); }
@@ -786,7 +793,9 @@ window.DT.viewPanel = () => {
   const r = state.route;
   const base = r.name === 'deal' ? (state.baseRoute || { name: 'users', args: [] }) : r;
   const wrap = el('div', {});
-  if (base.name === 'users') wrap.append(viewUsers());
+  const own = Object.hasOwn(window.DT.screens, base.name) ? window.DT.screens[base.name] : null;
+  if (own) wrap.append(own.view(base));
+  else if (base.name === 'users') wrap.append(viewUsers());
   else if (base.name === 'user') wrap.append(viewUserDetail());
   else if (base.name === 'stats') wrap.append(viewStats());
   else if (base.name === 'tools') wrap.append(viewTools());
