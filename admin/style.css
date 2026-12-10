@@ -810,3 +810,10 @@ th.sortable:hover { color: var(--text); }
 .imp-bullets { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .imp-show-body { margin: 6px 0 4px; }
 .imp-stop .imp-todo-line { color: var(--danger); }
+
+/* Local copy of the backend (core.js BACKEND): always say so on screen. */
+html[data-backend="local"] body::after {
+  content: 'Local copy'; position: fixed; right: 12px; bottom: 12px; z-index: 9999;
+  padding: 4px 10px; border-radius: 999px; font: 600 12px/1.4 system-ui, sans-serif;
+  background: #b45309; color: #fff; pointer-events: none;
+}

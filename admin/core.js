@@ -9,8 +9,28 @@
 // ---------------------------------------------------------------------------
 // Constants (publishable values only — never place a secret key in this file)
 // ---------------------------------------------------------------------------
-const SUPABASE_URL = 'https://ouqvavmnmbaowlmfwrqz.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_WqsHiMmX0ED47-y2I-KkKw_NJZXq3HU';
+const LIVE = {
+  url: 'https://ouqvavmnmbaowlmfwrqz.supabase.co',
+  key: 'sb_publishable_WqsHiMmX0ED47-y2I-KkKw_NJZXq3HU',
+};
+// The local copy of the backend (supabase start on this Mac; the CLI's
+// default publishable key). Used only when the page itself is served from
+// this Mac AND ?backend=local was opened once (?backend=live goes back).
+// A page on the real site can never reach it.
+const LOCAL = { url: 'http://127.0.0.1:54321', key: 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' };
+const BACKEND = (() => {
+  if (!['localhost', '127.0.0.1'].includes(location.hostname)) return LIVE;
+  try {
+    const want = new URLSearchParams(location.search).get('backend');
+    if (want === 'local') localStorage.setItem('dt.backend', 'local');
+    if (want === 'live') localStorage.removeItem('dt.backend');
+    if (localStorage.getItem('dt.backend') !== 'local') return LIVE;
+  } catch { return LIVE; }
+  document.documentElement.dataset.backend = 'local';
+  return LOCAL;
+})();
+const SUPABASE_URL = BACKEND.url;
+const SUPABASE_ANON_KEY = BACKEND.key;
 const ADMIN_API = SUPABASE_URL + '/functions/v1/admin-api';
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
