@@ -248,9 +248,7 @@ function heroCard(T) {
       title: etMonthDay(d.day + 'T12:00:00Z') + ': ' + intFmt(d.scans) + ' scans',
     }));
   });
-  if (usual) {
-    bars.append(el('s', { class: 't-usual-box', style: '--mid:' + ((usual[0] + usual[1]) / 2 / top * 100) + '%;--span:' + ((usual[1] - usual[0]) / top * 100) + '%' }));
-  }
+  // Stop 2, D2: no usual-day box or line on the scans card (Austin dropped "A usual Thursday").
 
   const num = el('div', { class: 't-num', text: intFmt(today.scans) });
   card.append(el('div', { class: 't-hc' },
@@ -262,10 +260,6 @@ function heroCard(T) {
         el('b', { text: intFmt(yesterday.scans) }), ' yesterday')),
     el('div', { class: 't-hc-r' }, bars,
       el('div', { class: 't-bars-cap' }, el('span', { text: 'The last 14 days' }), el('b', { text: 'today' })))));
-  if (usual) {
-    const range = usual[0] === usual[1] ? 'about ' + intFmt(usual[0]) : intFmt(usual[0]) + ' to ' + intFmt(usual[1]);
-    card.append(el('div', { class: 't-usual', text: 'A usual ' + weekdayName(today.day) + ' is ' + range + '.' }));
-  }
   countUp(today.scans);
   return card;
 }
