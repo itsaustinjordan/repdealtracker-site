@@ -437,27 +437,17 @@ function problemsCard(T) {
     cardHead('Problems today', route('problems', {}, 'All problems', chevron())));
   if (T.problems.s === 'loading') { card.append(skeleton(), el('br'), skeleton(180)); return card; }
   if (T.problems.s === 'err') { card.append(cardFailed()); return card; }
-  const today = T.problems.v.filter((p) => p.explain.kind !== 'limit');
-  if (!today.length) { card.append(el('p', { class: 't-state', text: 'No problems today.' })); return card; }
-  const since = newSince(T);
-  // One row per title: times added up, each rep counted once, worst first.
-  const byTitle = new Map();
-  for (const p of today) {
-    const g = byTitle.get(p.explain.title) || { title: p.explain.title, events: 0, ids: new Set(), reps: 0, fresh: false };
-    g.events += p.events;
-    g.reps = Math.max(g.reps, p.reps);
-    (p.user_ids || []).forEach((id) => g.ids.add(id));
-    g.fresh = g.fresh || !!(since && since.isNew(p));
-    byTitle.set(p.explain.title, g);
-  }
-  const groups = [...byTitle.values()].map((g) => Object.assign(g, { reps: Math.max(g.reps, g.ids.size) }))
-    .map((g) => Object.assign(g, { bad: g.fresh || g.reps >= 2 }))
-    .sort((a, b) => (b.bad - a.bad) || (b.events - a.events));
+  if (!T.problems.v.some((p) => p.explain.kind !== 'limit')) { card.append(el('p', { class: 't-state', text: 'No problems today.' })); return card; }
+  // Judged as Problems judges them: red when not dealt with, a cause dealt with plain and last.
+  const judged = window.DT.problemsToday();
+  if (!judged) { card.append(skeleton(), el('br'), skeleton(180)); return card; }
+  const tier = (g) => (g.tone === 'bad' ? 0 : g.dealt ? 2 : 1);
+  const groups = judged.sort((a, b) => tier(a) - tier(b) || b.events - a.events);
   card.append(el('div', { class: 't-rows snug' }, groups.slice(0, 3).map((g) => route('problems', { class: 't-row' },
-    el('i', { class: 't-bar3 ' + (g.bad ? 'bad' : 'warn') }),
+    el('i', { class: 't-bar3' + (g.dealt ? '' : g.tone === 'bad' ? ' bad' : ' warn') }),
     el('div', { class: 'tx' },
       el('div', { class: 't', text: g.title }),
-      el('div', { class: 's', text: g.events + ' ' + plural(g.events, 'time', 'times') + ', ' + g.reps + ' ' + plural(g.reps, 'rep', 'reps') }))))));
+      el('div', { class: 's', text: g.events + ' ' + plural(g.events, 'time', 'times') + ', ' + g.people.size + ' ' + plural(g.people.size, 'rep', 'reps') }))))));
   if (groups.length > 3) card.append(route('problems', { class: 't-more t-andmore' }, 'and ' + (groups.length - 3) + ' more', chevron()));
   return card;
 }
@@ -555,6 +545,10 @@ const CHANGES = {
   purge_import_job: (p, who) => 'Cleared an import for ' + who + '.',
   message_send: (p, who, a, title) => 'Sent ' + title + ' to ' + intFmt(p.reps || 0) + ' ' + plural(p.reps, 'rep', 'reps') + '.',
   message_withdraw: (p, who, a, title) => 'Stopped ' + title + '.',
+  message_test: () => 'Sent a test to their phone.',
+  message_remind: (p) => 'Reminded ' + intFmt(p.reps || 0) + ' ' + plural(p.reps, 'rep', 'reps') + '.',
+  problem_mark: () => 'Marked a problem as dealt with.',
+  problem_unmark: () => 'Undid a mark on a problem.',
 };
 
 function changeSentence(a, names, titles) {

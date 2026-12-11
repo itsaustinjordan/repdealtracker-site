@@ -50,7 +50,6 @@
   .rp-chip, .rp-btn.sm { position: relative; }
   .rp-chip::after { content: ""; position: absolute; inset: -5px 0; }
   .rp-btn.sm::after { content: ""; position: absolute; inset: -4px 0; }
-  .rp-sort select { height: 44px; }
 }
 
 /* ---- Reps: the list ---- */
@@ -60,6 +59,7 @@
 .rp-count { flex: 1 0 auto; max-width: 100%; font-size: 13px; line-height: 18px; color: var(--text-2); }
 .rp-sort { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); }
 .rp-sort select { height: 38px; padding: 0 8px; border-radius: 10px; font-weight: 600; max-width: 200px; }
+@media (max-width: 860px) { .rp-sort select { height: 44px; } }
 .rp-th { display: none; }
 .rp-list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 0 16px; }
 .rp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who deals" "sub sub"; column-gap: 12px; align-items: start; padding: 10px 0; border-top: 1px solid var(--border); }
@@ -119,9 +119,13 @@
 .rp-mile small { display: block; font-size: 13px; line-height: 19px; color: var(--text-2); }
 .rp-mile .gap { display: block; margin-top: 2px; font: 600 12px/19px var(--font); color: var(--text-3); }
 
-/* the figures are equal cells: the label wraps under its figure and none drops to a row alone */
-.rp-duo { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 14px; container-type: inline-size; }
-.rp-duo .rp-mid { font-size: clamp(16px, 7.5cqw, 24px); overflow-wrap: anywhere; }
+/* a figure never breaks inside itself: the cells take the width their figures need, the label wraps
+   under its figure, and where the three cannot share a row at 24 they step down together */
+.rp-duo { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 12px; margin-bottom: 14px; container-type: inline-size; }
+.rp-duo .rp-mid { white-space: nowrap; }
+@container (max-width: 270px) { .rp-duo .rp-mid { font-size: 20px; line-height: 26px; } }
+@container (max-width: 230px) { .rp-duo .rp-mid { font-size: 18px; line-height: 24px; } }
+.rp-mid { font-size: clamp(16px, 7.5cqw, 24px); overflow-wrap: anywhere; }
 .rp-mid { font: 700 24px/30px var(--fig); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .rp-cap { font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 2px; }
 .rp-why { font-size: 13px; line-height: 19px; color: var(--text-2); margin-top: 12px; }

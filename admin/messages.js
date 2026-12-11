@@ -11,6 +11,7 @@ const {
 const C = state.cache;
 
 const SHOWN_WHO = 8;
+const SENT_MEANS = 'Sent means the notification went out. The panel cannot tell whether a phone showed it.';
 const FOLD_WHO = 12; // Who shows every rep up to this many, then folds to SHOWN_WHO
 const MAX_POINTS = 8;
 const MAX_REPS = 500;
@@ -81,7 +82,7 @@ const REMIND_REFUSED = ['not_showing', 'too_soon', 'none', 'no_push', 'automatic
 function remindRefusal(code, m) {
   if (code === 'too_soon') {
     const last = Math.max(Date.parse(m.sent_at) || 0, Date.parse(m.reminded_at) || 0);
-    return 'They can be reminded again after ' + stamp(new Date(last + 3600000).toISOString(), new Date().toISOString()).replace(/^at /, '') + '.';
+    return 'They can be reminded ' + (m.reminded_at ? 'again ' : '') + 'after ' + stamp(new Date(last + 3600000).toISOString(), new Date().toISOString()).replace(/^at /, '') + '.';
   }
   return {
     none: 'None of them allow notifications, so there is no one to remind.',
@@ -408,9 +409,11 @@ function draftBody() {
 }
 // Why it cannot be sent yet, in the server's own words; '' when it can.
 function problem() {
-  if (!F.body.trim()) return 'Write the message';
-  if (!audienceObj()) return F.aud === 'plans' ? 'Choose at least one plan' : F.aud === 'reps' ? 'Choose at least one rep' : 'Choose an update';
-  if (!mirrorOn() && F.end === 'date' && !endsAt()) return 'Pick the last day';
+  if (!F.body.trim()) return 'Write the message.';
+  if (!audienceObj()) return F.aud === 'plans' ? 'Choose at least one plan.' : F.aud === 'reps' ? 'Choose at least one rep.' : 'Choose an update.';
+  if (F.button && !F.label.trim()) return 'Give the button its words.';
+  if (F.button && !/^https:\/\//i.test(F.url.trim())) return 'The button link must start with https://';
+  if (!mirrorOn() && F.end === 'date' && !endsAt()) return 'Pick the last day.';
   return '';
 }
 // The live count, only while it answers the audience as it stands now.
@@ -605,6 +608,10 @@ function countBox() {
     const n = reachCount();
     const rest = M.everyone.s === 'ok' ? M.everyone.v - n : null;
     const offCount = A.v.reps - A.v.with_push;
+    if (lockOnly && n === 0) {
+      box.append(el('b', { text: A.v.reps === 1 ? 'This rep does not allow notifications.' : 'None of the ' + intFmt(A.v.reps) + ' allow notifications.' }));
+      return wrap;
+    }
     const names = lockOnly ? A.v.people.filter((p) => p.push_on).map((p) => p.name || p.email || 'A rep').slice(0, A.v.sample.length) : A.v.sample;
     box.append(el('div', { class: 'm-big', text: intFmt(n) }), el('div', {},
       el('b', { text: plural(n, 'rep gets', 'reps get') + ' this now' }),
@@ -688,7 +695,7 @@ function longSection() {
 // ---- the send bar ----------------------------------------------------------------
 function sendLabel() {
   const n = reachCount();
-  return n == null ? 'Send' : 'Send to ' + intFmt(n) + ' ' + plural(n, 'rep', 'reps');
+  return !n ? 'Send' : 'Send to ' + intFmt(n) + ' ' + plural(n, 'rep', 'reps');
 }
 function confirmWords() {
   const n = reachCount();
@@ -744,7 +751,7 @@ function barNode() {
   ];
   bar.append(el('div', { class: 'm-btns end' }, tail));
   const note = draftState.text ? el('p', { class: 'm-say ' + (draftState.s === 'bad' ? 'bad' : 'ok'), text: draftState.text })
-    : why && (F.body.trim() || F.title.trim()) ? el('p', { class: 'm-why', text: why + '.' })
+    : why && (F.body.trim() || F.title.trim()) ? el('p', { class: 'm-why', text: why })
       : n === 0 ? el('p', { class: 'm-why', text: 'No one would get this.' }) : null;
   if (note) bar.append(note);
   return bar;
@@ -842,7 +849,7 @@ function sentPage() {
         lines.bad ? el('p', { class: 'm-t bad', text: lines.bad }) : null,
         lines.warn ? el('p', { class: 'm-t warn', text: lines.warn }) : null,
         lines.note ? el('p', { class: 'm-why', text: lines.note }) : null,
-        S.pushed && S.result.push.sent > 0 ? el('p', { class: 'm-why', text: 'Sent to the lock screen means the push service accepted it. Whether a phone showed it is not checked.' }) : null,
+        S.pushed && S.result.push.sent > 0 ? el('p', { class: 'm-why', text: SENT_MEANS }) : null,
         el('div', { class: 'm-btns' },
           route('messages/' + S.id, { class: 'btn btn-primary' }, 'See who has seen it', chevron()),
           btn('Write another', { class: 'btn', onclick: () => { newForm(null); nav('messages/new'); } }))),
@@ -1117,7 +1124,7 @@ function resultsPage(id) {
   const step = (name, big, small, why) => el('section', { class: 'm-card m-step' }, el('div', { class: 'n', text: name }),
     el('div', { class: 'big' }, big, small ? el('small', { text: small }) : null), el('p', { class: 'm-why', text: why }));
   const stepList = lockOnly
-    ? [step('Sent', intFmt(pushed), null, 'The push service accepted it.'),
+    ? [step('Sent', intFmt(pushed), null, 'The notification went out to them.'),
       step('Opened', intFmt(opened), 'of ' + intFmt(pushed), 'Opened the app from the notification.'),
       step('Could not be sent', intFmt(couldNot), null, 'No notification went out to them.'),
       step('Do not allow notifications', intFmt(noPush), null, 'They get nothing from this message.')]
@@ -1169,7 +1176,7 @@ function resultsPage(id) {
     notSeen.length ? el('div', { class: 'm-rows' }, lockOnly ? lockRows : reasonRows) : el('p', { class: 'm-state', text: lockOnly ? 'Everyone who was sent it has opened it.' : 'Everyone has seen it.' }),
     !lockOnly && message.push && sentNotOpened > 0 ? el('p', { class: 'm-why', text: intFmt(sentNotOpened) + ' ' + plural(sentNotOpened, 'was', 'were') + ' sent the notification and ' + plural(sentNotOpened, 'has', 'have') + ' not opened the app yet.' }) : null,
     remindBox,
-    message.push ? el('p', { class: 'm-why', text: 'Notifications sent means the push service accepted them. It does not say a phone showed them.' }) : null);
+    message.push && pushed > 0 ? el('p', { class: 'm-why', text: SENT_MEANS }) : null);
 
   // sent lately
   const lately = M.list.s === 'ok' ? M.list.v.filter((m) => m.kind !== 'lapse' && m.status !== 'draft').slice(0, 4) : [];
@@ -1213,7 +1220,7 @@ function paintRemind(box, det, phase) {
     box.append(el('p', { class: 'm-why', text: 'Sends the notification once more, to the ' + intFmt(remind.reps) + ' of them who ' + plural(remind.reps, 'allows', 'allow') + ' it.' }),
       el('div', { class: 'm-btns' }, btn('Remind them', { class: 'btn', onclick: () => again('ask') }, 'bell')));
   } else {
-    const why = remindRefusal(remind.code, message);
+    const why = message.status === 'sent' && !(message.ends_at && Date.parse(message.ends_at) <= Date.now()) ? remindRefusal(remind.code, message) : null;
     if (why) box.append(el('p', { class: 'm-why', text: why }));
   }
 }

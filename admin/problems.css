@@ -32,6 +32,7 @@
 .p-meta { font-size: 13px; line-height: 19px; color: var(--text-2); overflow-wrap: anywhere; }
 .p-count { display: inline-block; border: 0; background: none; padding: 12px 0; margin: -12px 0; font: 600 13px/19px var(--font); color: var(--accent); cursor: pointer; }
 .p-weeklink { display: block; margin-top: 4px; padding: 12px 0; text-align: left; }
+.p-line .p-weeklink { margin: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .p-meaning { font-size: 15px; line-height: 22px; margin-top: 8px; overflow-wrap: anywhere; }
 .p-lbl { font: 600 13px/18px var(--font); color: var(--text-2); margin: 16px 0 4px; }
 .p-next { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
@@ -50,6 +51,7 @@
 .p-mark { display: grid; place-items: center; text-decoration: none; min-height: 44px; width: 100%; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--text); font: 600 15px/1 var(--font); cursor: pointer; padding: 0 18px; }
 .p-markfail { margin: 0; font: 500 13px/18px var(--font); color: var(--danger); }
 .p-dealt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.p-actions .p-dealt { margin: 0; min-height: 44px; }
 .p-new.done { background: var(--surface-2); color: var(--text-2); }
 .p-fix { min-height: 44px; width: 100%; border: 0; border-radius: 999px; background: var(--accent-fill); color: #fff; font: 600 15px/1 var(--font); cursor: pointer; padding: 0 18px; }
 .p-techbox { margin-top: 12px; border-radius: 10px; background: var(--surface-2); }

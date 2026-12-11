@@ -837,7 +837,8 @@ function feedEvents(P, u) {
     }
   }
   if (P.actions.s === 'ok') {
-    for (const a of P.actions.v) {
+    // a problem mark has no rep to belong to
+    for (const a of P.actions.v.filter((x) => x.action !== 'problem_mark' && x.action !== 'problem_unmark')) {
       const make = CHANGES[a.action];
       out.push({
         at: a.created_at, kinds: PLAN_ACTIONS.has(a.action) ? ['plan', 'change'] : ['change'], tone: 'you',
@@ -998,7 +999,8 @@ function outPanel(P, key, cfg) {
   const cancel = el('button', { class: 'rp-btn sm', type: 'button', onclick: () => closeOut(P, key) }, 'Cancel');
   const extra = (cfg.also || []).map((x) => el('button', { class: 'rp-btn sm quiet', type: 'button', onclick: () => perform(x.run) }, x.label));
   const node = el('div', { class: 'rp-open' });
-  const body = [el('p', { class: 'rp-ask', text: cfg.ask }), will, ...(cfg.fields || []), el('div', { class: 'rp-btns' }, go, ...extra, cancel), msg];
+  // the answer sits above the buttons, beside what he tapped
+  const body = [el('p', { class: 'rp-ask', text: cfg.ask }), will, ...(cfg.fields || []), msg, el('div', { class: 'rp-btns' }, go, ...extra, cancel)];
   node.append(...body);
   const sync = () => {
     put(will, ...(cfg.will ? cfg.will() : []).map((t) => el('li', { text: t })));
@@ -1010,12 +1012,14 @@ function outPanel(P, key, cfg) {
     node.querySelectorAll('button').forEach((x) => { x.disabled = true; });
     msg.className = 'rp-msg';
     msg.textContent = 'Working…';
+    reveal(node);
     try {
       const text = await run();
       // a list of findings is plain text: no tick for something that is not all clear
       node.replaceChildren(Array.isArray(text) ? el('ul', { class: 'rp-checks' }, text.map((t) => el('li', { text: t })))
         : el('div', { class: 'rp-done' }, mark('check'), el('span', { text })),
         el('div', { class: 'rp-btns' }, el('button', { class: 'rp-btn sm', type: 'button', onclick: () => { closeOut(P, key); if (cfg.afterClose) cfg.afterClose(); } }, 'Close')));
+      reveal(node);
       if (cfg.after) cfg.after();
     } catch (e) {
       if (e.handled) return;
@@ -1023,6 +1027,7 @@ function outPanel(P, key, cfg) {
       sync();
       msg.className = 'rp-msg err';
       msg.textContent = refused(e, cfg.errorWords && cfg.errorWords(e));
+      reveal(node);
     }
   }
   go.addEventListener('click', () => perform(cfg.run));
@@ -1343,9 +1348,12 @@ function advance() {
   seen = location.hash;
   if (old === seen) return;
   const was = placeOf(old);
+  // Back is set when he arrives at a rep going forward; the browser's Back or Forward never changes it
+  const travelled = history.state && history.state.dtMoved;
+  if (!travelled) history.replaceState(Object.assign({}, history.state, { dtMoved: true }), '');
   if (placeOf(seen) === 'user') {
     // arriving from another place; a rep's own deal or message does not change where he came from
-    if (was !== 'user' && was !== 'deal' && !old.includes(seen.split('/')[2])) {
+    if (!travelled && was !== 'user' && was !== 'deal' && !old.includes(seen.split('/')[2])) {
       const known = Object.hasOwn(PLACES, was);
       // Problems keeps his period, open cards and place under its own "keep" route
       from = known ? { href: was === 'problems' ? '#/problems/keep' : old, label: PLACES[was] } : { href: '#/today', label: 'Today' };

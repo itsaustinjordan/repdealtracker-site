@@ -221,7 +221,7 @@ function repaint() {
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
-    if (state.view === 'panel' && state.route.name === 'problems') render();
+    if (state.view === 'panel' && (state.route.name === 'problems' || state.route.name === 'today')) render();
     if (pendingY !== null && ok(period)) { window.scrollTo(0, pendingY); pendingY = null; }
   });
 }
@@ -307,6 +307,11 @@ const judged = (rows, since, c) => groupsOf(rows, since).map((g) => Object.assig
 function weekRed(since, c) {
   return ok('7') ? judged(reads['7'].v.problems, since, c).filter((g) => g.kind !== 'limit' && g.tone === 'bad').length : 0;
 }
+
+// Today's card reads the same judgement: the causes of today, red first, a cause dealt with last.
+// Null until the read has landed.
+window.DT.problemsToday = () => (ok('today')
+  ? judged(reads.today.v.problems, newSince(reads.phones || { s: 'loading' }, reads['30'] || { s: 'loading' }), context()).filter((g) => g.kind !== 'limit') : null);
 
 function updateBadge() {
   if (!ok('7')) return;
@@ -440,9 +445,11 @@ function causeCard(g, first, since) {
   el('span', { class: 'p-title' }, g.title, g.tag ? ' ' : null, g.tag ? el('span', { class: 'p-new', text: g.tag }) : null),
   el('span', { class: 'p-chev' + (open ? ' on' : '') }, chevron())),
   metaLine(g));
-  if (g.dealt) body.append(el('div', { class: 'p-dealt' }, el('span', { class: 'p-new done', text: dealtWord(g) }),
+  // Dealt with: the tag sits under the title on a closed card; on an open one it takes the place where Mark was.
+  const dealt = () => el('div', { class: 'p-dealt' }, el('span', { class: 'p-new done', text: dealtWord(g) }),
     el('button', { class: 'p-count', type: 'button', disabled: marking.has(g.key), onclick: () => setMark(g, false, open) }, 'Undo'),
-    markFailed.has('undo:' + g.key) ? el('span', { class: 'p-markfail', role: 'status', text: 'Not undone. Nothing changed. Try again' }) : null));
+    markFailed.has('undo:' + g.key) ? el('span', { class: 'p-markfail', role: 'status', text: 'Not undone. Nothing changed. Try again' }) : null);
+  if (g.dealt && !open) body.append(dealt());
   body.append(el('p', { class: 'p-meaning', text: g.meaning }));
   if (!open) return card;
   body.append(el('div', { class: 'p-lbl', text: 'What to do' }), el('p', { class: 'p-next', text: g.next }));
@@ -451,9 +458,12 @@ function causeCard(g, first, since) {
   if (upd.length) body.append(el('div', { class: 'p-lbl', text: 'On which version' }),
     el('div', { class: 'p-upds' }, upd.map((r) => el('div', { class: 'p-upd' }, r.t, el('small', { class: 'p-sub', text: r.s })))));
   const reps = [...g.people.keys()].slice(0, MESSAGE_MAX);
+  const only = reps.length === 1 ? g.people.get(reps[0]) : null;
+  const firstName = only && typeof only.name === 'string' ? only.name.trim().split(/\s+/)[0] : '';
   body.append(el('div', { class: 'p-actions' }, copyButton(g, since),
-    reps.length > 1 ? el('a', { class: 'p-mark p-msg', href: '#/messages/new/' + reps.join(',') + '/from-problems' }, 'Message these ' + reps.length + ' reps') : null,
-    g.dealt ? null : el('button', { class: 'p-mark', type: 'button', disabled: marking.has(g.key), onclick: () => setMark(g, true, open) }, 'Mark as dealt with'),
+    reps.length ? el('a', { class: 'p-mark p-msg', href: '#/messages/new/' + reps.join(',') + '/from-problems' },
+      reps.length > 1 ? 'Message these ' + reps.length + ' reps' : firstName ? 'Message ' + firstName : 'Message this rep') : null,
+    g.dealt ? dealt() : el('button', { class: 'p-mark', type: 'button', disabled: marking.has(g.key), onclick: () => setMark(g, true, open) }, 'Mark as dealt with'),
     markFailed.has('mark:' + g.key) ? el('p', { class: 'p-markfail', role: 'status', text: 'Not marked. Nothing changed. Try again' }) : null));
   const techOpen = shown.has('tech:' + g.key);
   body.append(el('div', { class: 'p-techbox' },
@@ -491,11 +501,15 @@ function stoppedSection(limits) {
 }
 
 // ---- the head and the board ------------------------------------------------------
+// Today with nothing red today but red in the week: the line under the name links to 7 days.
+const weekLink = (n) => el('button', { class: 'p-count p-weeklink', type: 'button', onclick: () => { period = '7'; load(false); } },
+  (n === 1 ? 'One cause' : n + ' causes') + ' from this week still ' + plural(n, 'needs', 'need') + ' a look.');
 const COUNT_WORD = { 1: 'One cause needs', 2: 'Two causes need' };
 function head(m) {
   const at = held.size ? staleAt() : null;
   let line = null;
   if (at !== null) line = el('p', { class: 'p-line stale' }, 'As of ' + clockTime(new Date(at).toISOString()) + '. ', retry());
+  else if (m.s === 'ok' && !m.needs && period === 'today' && m.week) line = el('p', { class: 'p-line bad' }, weekLink(m.week));
   else if (m.s === 'ok') line = el('p', { class: 'p-line' + (m.needs ? ' bad' : ''),
     text: m.needs ? (COUNT_WORD[m.needs] || m.needs + ' causes need') + ' a look.' : 'Nothing needs a look.' });
   return el('div', { class: 'p-head' }, el('h1', { text: 'Problems' }), line);
@@ -576,13 +590,9 @@ function segment() {
 
 // Calm: nothing went wrong in this period. Today also says so when the week has red.
 function calm(m) {
-  const link = period === 'today' && m.week ? el('button', { class: 'p-count p-weeklink', type: 'button',
-    onclick: () => { period = '7'; load(false); } },
-  (m.week === 1 ? 'One cause' : m.week + ' causes') + ' from this week still ' + plural(m.week, 'needs', 'need') + ' a look.') : null;
   return el('div', { class: 'p-card' },
     el('p', { class: 'p-state p-calm', text: 'Nothing went wrong ' + WHEN[period] + '.' }),
-    m.limits.length ? null : el('p', { class: 'p-state', text: 'Nobody ran into a limit ' + WHEN[period] + ' either.' }),
-    link);
+    m.limits.length ? null : el('p', { class: 'p-state', text: 'Nobody ran into a limit ' + WHEN[period] + ' either.' }));
 }
 
 function body(m) {
@@ -615,6 +625,6 @@ window.DT.screens.problems = {
   },
   // His view is saved on the way out. Going to a rep also keeps it in memory, for
   // the browser's Back; anything else starts fresh next time.
-  leave() { saveView(); if (state.route.name === 'user') kept = true; else resetView(); },
+  leave() { saveView(); if (state.route.name === 'user' || (state.route.name === 'messages' && state.route.args[2] === 'from-problems')) kept = true; else resetView(); },
 };
 })();
