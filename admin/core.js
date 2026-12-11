@@ -371,7 +371,7 @@ function openLayer(contentEl, onBackdrop) {
   return wrap;
 }
 
-// confirmModal({title, body (Node|string), danger, typed, confirmLabel, onConfirm})
+// confirmModal({title, body (Node|string), danger, typed, confirmLabel, cancelLabel, onConfirm})
 // onConfirm may return a promise; the button shows progress and the modal
 // closes on resolve (a throw keeps it open and surfaces the message).
 function confirmModal(opts) {
@@ -394,7 +394,7 @@ function confirmModal(opts) {
         typedInput) : null),
     msg,
     el('div', { class: 'modal-actions' },
-      el('button', { class: 'btn', onclick: () => wrap.remove() }, 'Cancel'),
+      el('button', { class: 'btn', onclick: () => wrap.remove() }, opts.cancelLabel || 'Cancel'),
       confirmBtn));
   const wrap = openLayer(modal, () => wrap.remove());
   confirmBtn.addEventListener('click', async () => {

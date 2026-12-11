@@ -99,7 +99,7 @@ findBtn.addEventListener('click', () => openSearch());
 
 function activeNav() {
   const r = state.route;
-  if (r.name === 'deal') return (state.baseRoute && state.baseRoute.nav) || 'reps';
+  if (r.name === 'deal') return 'reps';
   return r.nav;
 }
 
