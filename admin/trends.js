@@ -168,7 +168,7 @@ const scansCard = () => chartCard('Scan attempts', 'series', (v) => {
       { label: 'Stopped', color: 'var(--warning)', points: d.map((r) => ({ x: r.date, y: r.stopped })) },
     ], { height: 220, width: CHART_W(), fontSize: 12, xFormat: dayWord, labels: 4 }),
     words('Each day: scans that worked, scans that failed (the photo could not be read, or the reading service failed), and attempts stopped before they ran (the daily limit, scanning off or the budget). Days are Eastern time.'),
-    words('One attempt can hold several pages. Today counts each page that reads, the way free scans and the daily limit do.'),
+    words('One attempt can hold several scans. Today counts each scan that reads, the way free scans and the daily limit do.'),
   ];
 });
 
