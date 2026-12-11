@@ -103,7 +103,7 @@ async function adminApi(action, params = {}) {
       body: JSON.stringify(Object.assign({ action }, params)),
     });
   } catch (e) {
-    throw new ApiError('network', 'Network error — check your connection and try again.');
+    throw new ApiError('network', 'Could not reach the server. Check your connection.');
   }
   let body = null;
   try { body = await res.json(); } catch (e) { /* non-JSON body */ }

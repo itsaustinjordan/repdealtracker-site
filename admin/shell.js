@@ -236,12 +236,22 @@ function paintFoot() {
 // ---------------------------------------------------------------------------
 // Phone: the top bar and the tab bar
 // ---------------------------------------------------------------------------
+// A sub-page shows a back link in the phone top bar instead of the screen name.
+// Any screen can ask for one: give its DT.screens entry a back(route) that
+// returns { href: '#/parent', label: 'Parent' } on a sub-page and null on the
+// screen itself.
+function backOf(r) {
+  const screen = window.DT.screens[r.name];
+  return screen && screen.back ? screen.back(r) : null;
+}
+
 function paintTop() {
   topbar.textContent = '';
   const r = state.route;
   const who = me();
-  const lead = r.name === 'user'
-    ? el('a', { class: 'top-back', href: '#/users' }, icon('back'), 'Reps')
+  const back = backOf(r);
+  const lead = back
+    ? el('a', { class: 'top-back', href: back.href }, icon('back'), back.label)
     : el('div', { class: 'top-title' },
       el('h1', { text: r.name === 'log' ? 'Log' : LABEL[activeNav()] }),
       r.name === 'today' ? window.DT.todayDateLine() : null);
@@ -256,6 +266,19 @@ function paintTop() {
       el('button', { class: 'iconbtn me-b', type: 'button', 'aria-label': 'Account', 'aria-expanded': String(menuOpen), onclick: () => { menuOpen = !menuOpen; paintTop(); } }, who.initials || icon('person')),
       menu));
 }
+
+// A count on a nav item (the rail and the phone bar), absent at zero. A screen
+// sets it with DT.setBadge(id, n) and it shows on every place, at once.
+const badges = {};
+function paintBadges() {
+  for (const a of document.querySelectorAll('#railnav a[data-nav], #tabbar a[data-nav]')) {
+    const n = badges[a.dataset.nav] || 0;
+    const had = a.querySelector('.nav-badge');
+    if (had) had.remove();
+    if (n > 0) a.append(el('span', { class: 'nav-badge', text: String(n) }));
+  }
+}
+function setBadge(id, n) { badges[id] = n; paintBadges(); }
 
 function paintTabs(active) {
   const lit = TABS.some(([id]) => id === active) ? active : 'more';
@@ -274,6 +297,7 @@ function renderChrome() {
   const active = activeNav();
   paintRail(active);
   paintTabs(active);
+  paintBadges();
   paintTop();
   paintFoot();
 }
@@ -386,7 +410,7 @@ function openSearch() {
         .map((u) => ({
           group: 'Reps',
           label: [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || u.user_id,
-          sub: [[u.first_name, u.last_name].filter(Boolean).length ? u.email : '', intFmt(u.deal_count) + ' deals'].filter(Boolean).join(' · '),
+          sub: [[u.first_name, u.last_name].filter(Boolean).length ? u.email : '', intFmt(u.deal_count) + (u.deal_count === 1 ? ' deal' : ' deals')].filter(Boolean).join(' · '),
           go: () => window.DT.nav('user/' + u.user_id + '/overview'),
         }));
       const dealHits = deals
@@ -439,5 +463,5 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-Object.assign(window.DT, { renderChrome, loadLive, liveLines, initialsOf, icon, brandMark, etLong, dollars, ET });
+Object.assign(window.DT, { renderChrome, setBadge, loadLive, liveLines, initialsOf, icon, brandMark, etLong, dollars, ET });
 })();
