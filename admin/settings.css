@@ -1,0 +1,104 @@
+/* Settings (admin/settings.js). Phone first; the Mac rules are at the end. Uses
+   the shell's tokens from style.css, so light and dark follow. Every class
+   starts with st-, except the open-out confirm (out-), which Tools shares. The
+   card look is copied from messages.css so this file stands alone. */
+
+.st-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-head h1 { display: none; font: 700 28px/34px var(--fig); letter-spacing: -.02em; }
+.st-lead { font: 500 21px/28px var(--fig); letter-spacing: -.01em; color: var(--text); max-width: 46ch; margin: 0; }
+.st-lead:empty { display: none; }
+.st-sk { display: block; height: 14px; width: 100%; margin: 6px 0; }
+.st-cols, .st-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.st-state { font-size: 14px; line-height: 20px; color: var(--text-2); margin: 0; }
+.st-retry { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+/* cards and rows */
+.st-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.st-card > h3 { font: 600 13px/18px var(--font); letter-spacing: 0; color: var(--text-2); margin: 0 0 4px; }
+.st-about { font-size: 13px; line-height: 19px; color: var(--text-2); margin: 0 0 4px; max-width: 62ch; }
+.st-row { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--border); min-width: 0; }
+.st-body > .st-row:first-child { border-top: 0; padding-top: 8px; }
+.st-tx { min-width: 0; flex: 1; }
+.st-t { font-weight: 600; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.st-s { font-size: 13px; line-height: 19px; color: var(--text-2); overflow-wrap: anywhere; max-width: 62ch; }
+.st-s + .st-s { margin-top: 8px; }
+.st-s.bad { color: var(--danger); font-weight: 600; }
+.st-ctl { display: flex; align-items: center; }
+.st-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.st-inline input { width: 140px; }
+.st-inline.add input { flex: 1; min-width: 180px; width: auto; }
+.st-unit { color: var(--text-2); font-weight: 600; }
+.st-saysp { display: block; min-height: 0; }
+.st-saysp:empty { display: none; }
+.st-say { display: block; font-size: 13px; line-height: 19px; margin-top: 8px; color: var(--text-2); }
+.st-say.ok { color: var(--success); font-weight: 600; }
+.st-say.bad { color: var(--danger); font-weight: 600; }
+.st-card input[type="text"], .st-card input[type="email"], .st-card input[type="number"], .st-card input[type="url"] { min-height: 44px; font-size: 16px; border-radius: 10px; }
+.st-card .btn, .st-page .btn { min-height: 44px; border-radius: 999px; padding: 0 16px; }
+.st-page .btn-primary { background: var(--accent-fill); border-color: transparent; color: #fff; }
+.st-page .btn-primary:hover { background: var(--accent-strong); }
+.st-page .btn.quiet { background: var(--surface-2); border-color: transparent; }
+.st-page .btn-danger { color: #fff; }
+.st-btns { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.st-btns .st-saysp { flex-basis: 100%; }
+
+/* the update wall and the departments */
+.st-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+.st-field { display: flex; flex-direction: column; gap: 5px; font: 600 12px/16px var(--font); color: var(--text-2); min-width: 0; }
+.st-field.wide { grid-column: 1 / -1; }
+.st-field input { width: 100%; }
+.st-depts { display: flex; flex-direction: column; }
+.st-dept { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 0; border-top: 1px solid var(--border); }
+.st-dept:first-child { border-top: 0; padding-top: 8px; }
+
+/* admins */
+.st-people { display: flex; flex-direction: column; }
+.st-person { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 0; min-height: 44px; border-top: 1px solid var(--border); min-width: 0; }
+.st-people .st-person:first-child { border-top: 0; }
+.st-person .st-tx { min-width: 150px; }
+.st-av { width: 32px; height: 32px; border-radius: 50%; background: var(--surface-2); color: var(--text); display: inline-grid; place-items: center; font: 600 12px/1 var(--font); flex: none; }
+.st-you { margin-left: 8px; padding: 1px 9px; border-radius: 999px; font: 600 12px/20px var(--font); background: var(--accent-tint); color: var(--accent); }
+.st-inline.add { margin-top: 12px; }
+
+/* a change opens out in place (shared with Tools) */
+.st-slot:empty { display: none; }
+.st-slot, .tw-slot { margin-top: 12px; }
+.out { border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-2); padding: 14px; }
+.out-ask { font: 600 15px/21px var(--font); margin: 0 0 6px; }
+.out-will { margin: 0 0 10px; padding-left: 18px; font-size: 13px; line-height: 19px; color: var(--text-2); }
+.out-will li + li { margin-top: 4px; }
+.out-typed { display: flex; flex-direction: column; gap: 5px; font: 600 12px/16px var(--font); color: var(--text-2); margin-bottom: 8px; }
+.out-typed input { min-height: 44px; font-size: 16px; border-radius: 10px; }
+.out-msg { font-size: 13px; line-height: 19px; margin: 0 0 8px; color: var(--text-2); }
+.out-msg:empty { display: none; }
+.out-msg.err { color: var(--danger); font-weight: 600; }
+.out-done { font: 600 14px/20px var(--font); color: var(--success); margin: 0 0 10px; }
+.out-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.out .btn { min-height: 44px; border-radius: 999px; padding: 0 16px; }
+.out .btn-primary { background: var(--accent-fill); border-color: transparent; color: #fff; }
+.out .btn-danger { color: #fff; }
+.out .btn.quiet { background: var(--surface); }
+
+@media (max-width: 380px) {
+  .st-fields, .st-dept { grid-template-columns: 1fr; }
+}
+
+/* the Mac, with the rail */
+@media (min-width: 861px) {
+  .st-page { gap: 16px; }
+  .st-head h1 { display: block; }
+  .st-lead { font-size: 28px; line-height: 34px; max-width: 40ch; }
+  .st-card { padding: 20px; }
+  .st-cols, .st-col { gap: 16px; }
+  .st-row { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+  .st-row > .st-slot { flex: 0 0 100%; margin-top: 0; }
+  .st-ctl { flex: none; }
+  .st-dept { grid-template-columns: 2fr repeat(4, 1fr); }
+  .st-dept .st-field.wide { grid-column: auto; }
+}
+/* two columns of cards from 1200; the cards are narrower there, so the department rows wrap */
+@media (min-width: 1200px) {
+  .st-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .st-dept { grid-template-columns: repeat(2, 1fr); }
+  .st-dept .st-field.wide { grid-column: 1 / -1; }
+}

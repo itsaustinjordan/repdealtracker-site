@@ -248,10 +248,12 @@ const pill = (word, tone) => el('span', { class: 'm-pill ' + tone, text: word })
 // (#/messages/new/<id>,<id>,.../from-problems, up to 50 reps), Back returns to Problems.
 const MAX_FROM_PROBLEMS = 50;
 const fromProblems = (r) => r.args[0] === 'new' && r.args[2] === 'from-problems';
-const repsOf = (r) => (r.args[0] === 'new' && r.args[1]
+// Written from Updates (#/messages/new/update/<update id>): "Reps on an update or later" with that update picked. Back returns to Updates.
+const updateOf = (r) => (r.args[0] === 'new' && r.args[1] === 'update' ? r.args[2] || null : null);
+const repsOf = (r) => (r.args[0] === 'new' && r.args[1] && !updateOf(r)
   ? [...new Set(r.args[1].split(',').filter(Boolean))].slice(0, fromProblems(r) ? MAX_FROM_PROBLEMS : 1) : []);
 const repOf = (r) => (fromProblems(r) ? null : repsOf(r)[0] || null);
-const backOf = (r) => (fromProblems(r) ? { href: '#/problems/keep', label: 'Problems' }
+const backOf = (r) => (updateOf(r) ? { href: '#/updates', label: 'Updates' } : fromProblems(r) ? { href: '#/problems/keep', label: 'Problems' }
   : repOf(r) ? { href: '#/user/' + repOf(r) + '/overview', label: nameIn(rosterOf(), repOf(r)) }
     : r.args.length ? { href: '#/messages', label: 'Messages' } : null);
 const kicker = (right) => {
@@ -556,17 +558,23 @@ function whoSection() {
   return section(3, 'Who gets it?', el('div', { class: 'm-choices' }, choices), U.count, U.mirror);
 }
 
+// One choice per Eastern day. An update published to both runtimes (the
+// 1.2.1 build and its 1.2.0 twin) is two updates minutes apart: the choice
+// takes the earlier, so "on that update or later" reaches both. Newest first.
 function updateOptions() {
   if (M.phones.s !== 'ok') return [];
-  const seen = new Set();
-  const out = [];
+  const byDay = new Map();
   for (const u of M.phones.v) {
-    if (!u.update_created_at || seen.has(u.update_created_at)) continue;
-    seen.add(u.update_created_at);
-    out.push({ value: u.update_created_at, label: etMonthDay(u.update_created_at) + ' update' });
+    if (!u.update_created_at) continue;
+    const label = etMonthDay(u.update_created_at) + ' update';
+    const had = byDay.get(label);
+    if (!had || u.update_created_at < had) byDay.set(label, u.update_created_at);
   }
-  return out;
+  return [...byDay].map(([label, value]) => ({ value, label }))
+    .sort((a, b) => (a.value < b.value ? 1 : a.value > b.value ? -1 : 0));
 }
+// The choice that covers this update (its day's earliest).
+const optionFor = (createdAt) => (updateOptions().find((o) => o.label === etMonthDay(createdAt) + ' update') || {}).value || createdAt;
 
 function repPicker() {
   const box = el('div', { class: 'm-picker' });
@@ -1295,6 +1303,19 @@ window.DT.screens.messages = {
   view(r) {
     const [a, b] = r.args;
     if (a === 'new') {
+      const upd = updateOf(r);
+      if (upd) {
+        const mark = 'update:' + upd;
+        if (S.phase !== 'sent' && (mark !== prefilled || !F)) newForm({ aud: 'since' });
+        prefilled = mark;
+        // the update is picked as soon as the phones have said when it was made
+        const u = M.phones.s === 'ok' ? M.phones.v.find((x) => x.update_id === upd && x.update_created_at) : null;
+        const fresh = u && !F.since;
+        if (fresh) F.since = optionFor(u.update_created_at);
+        const page = composePage(null);
+        if (fresh) refreshAudience();
+        return page;
+      }
       // from a rep's page or the Problems screen: chosen reps, those reps chosen, everything else as a new message starts
       const reps = repsOf(r);
       const key = reps.join(',') || null;

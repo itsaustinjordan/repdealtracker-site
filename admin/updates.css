@@ -1,0 +1,41 @@
+/* Updates (admin/updates.js). Phone first; the Mac rules are at the end. Uses the
+   shell's tokens from style.css, so light and dark follow. Every class starts
+   with up-. The card look is copied from messages.css so this file stands alone. */
+
+.up-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.up-head h1 { display: none; font: 700 28px/34px var(--fig); letter-spacing: -.02em; }
+.up-lead { font: 500 21px/28px var(--fig); letter-spacing: -.01em; color: var(--text); max-width: 46ch; margin: 0; }
+.up-sk { display: block; height: 14px; width: 100%; margin: 6px 0; }
+.up-state { font-size: 14px; line-height: 20px; color: var(--text-2); margin: 0; }
+.up-retry { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; }
+
+.up-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.up-card > h3 { font: 600 13px/18px var(--font); letter-spacing: 0; color: var(--text-2); margin: 0 0 10px; }
+.up-split { display: flex; height: 10px; border-radius: 999px; overflow: hidden; gap: 2px; margin: 4px 0 6px; }
+.up-split i { display: block; height: 100%; min-width: 4px; }
+.up-page .k-a { background: var(--accent-fill); }
+.up-page .k-b { background: color-mix(in srgb, var(--accent-fill) 50%, var(--surface-2)); }
+.up-page .k-c { background: color-mix(in srgb, var(--accent-fill) 22%, var(--surface-2)); }
+.up-page .k-d { background: var(--border-strong); }
+
+.up-rows { display: flex; flex-direction: column; }
+.up-row { display: grid; grid-template-columns: 10px minmax(0, 1fr); gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--border); align-items: start; }
+.up-key { width: 10px; height: 10px; border-radius: 3px; margin-top: 6px; }
+.up-tx { min-width: 0; }
+.up-t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 15px; line-height: 21px; }
+.up-s { font-size: 13px; line-height: 19px; color: var(--text-2); }
+.up-new { padding: 1px 9px; border-radius: 999px; font: 600 12px/20px var(--font); background: var(--accent-tint); color: var(--accent); transform: rotate(-2deg); }
+.up-go { grid-column: 2; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font: 600 13px/18px var(--font); color: var(--accent); min-width: 0; }
+.up-go svg { flex: none; }
+.up-go:hover { text-decoration: none; }
+.up-why { font-size: 13px; line-height: 19px; color: var(--text-2); margin: 12px 0 0; max-width: 70ch; }
+
+/* the Mac, with the rail */
+@media (min-width: 861px) {
+  .up-page { gap: 16px; }
+  .up-head h1 { display: block; }
+  .up-lead { font-size: 28px; line-height: 34px; max-width: 40ch; }
+  .up-card { padding: 20px; }
+  .up-row { grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; }
+  .up-go { grid-column: auto; }
+}

@@ -600,5 +600,7 @@ window.DT.viewToday = () => {
 };
 
 window.DT.todayDateLine = dateLine;
+window.DT.changeSentence = changeSentence; // the Log reads each change in the same words
+window.DT.changeSteps = STEPS;
 window.DT.loadToday = loadToday;
 })();

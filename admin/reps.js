@@ -662,7 +662,7 @@ function paintPlan(P, u) {
     if (ent.environment === 'SANDBOX') rows.push(['Type', 'Test purchase']);
   }
   // The scans ever made can pass the allowance; the card shows the smaller of the two.
-  const used = intFmt(Math.min(num(fs.used), num(fs.cap))) + ' of ' + intFmt(fs.cap) + ' used';
+  const used = fs.cap == null ? intFmt(num(fs.used)) + ' used' : intFmt(Math.min(num(fs.used), num(fs.cap))) + ' of ' + intFmt(fs.cap) + ' used';
   const change = el('button', { class: 'rp-link', type: 'button', onclick: () => toggle(P, 'free', () => freePanel(P, u, p)) }, 'Change');
   const freeRow = el('div', {}, el('span', { text: 'Free scans' }), el('b', {}, used, fs.override != null ? ' (set by you)' : '', change));
   add(card, kind === 'trial' ? [el('div', { class: 'rp-mid', text: used }), el('div', { class: 'rp-cap' }, 'Free scans', fs.override != null ? ' (set by you)' : '', change)]

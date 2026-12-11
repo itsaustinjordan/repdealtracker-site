@@ -1,8 +1,9 @@
 /* Deal Tracker Admin v3 — core: constants, API, state, router, UI primitives
    (toasts, modals, drawer shell, lightbox, tooltips, tables, charts). The
-   shell (rail, tab bar, top bar, search, theme) lives in shell.js, Today in
-   today.js, the rest of the views in views.js (all loaded after this file)
-   and reach everything through the DT namespace. Plain JS, no build step; the
+   shell (rail, tab bar, top bar, search, theme) lives in shell.js; each screen
+   is its own file that registers in DT.screens; sign-in and the deal drawer
+   are views.js (all loaded after this file) and reach everything through the
+   DT namespace. Plain JS, no build step; the
    only dependency is supabase-js from the CDN (loaded before this file). */
 (() => {
 'use strict';
@@ -54,15 +55,10 @@ const state = {
     usersErr: '',
     usersQuery: '',
     usersSort: { key: 'created_at', dir: 'desc' },
-    config: null,           // normalized app_config
-    configErr: '',
-    clientConfig: null,     // raw get_client_config rows → map
-    clientConfigErr: '',
-    stats: null, statsErr: '',
-    health: null, healthErr: '',
+    config: null,           // normalized app_config (read by the sign-in probe and Settings)
+    clientConfig: null,     // raw get_client_config rows → map (Reps and Settings)
     log: null, logErr: '',
     tables: null, tablesErr: '',
-    admins: null, adminsErr: '',
     integrity: null, integrityErr: '', integrityRunning: false,
     storage: null, storageErr: '', storageRunning: false,
     dealsIndex: null,       // { at: epoch-ms, rows } — 5 min TTL (global search)
@@ -153,14 +149,14 @@ function setMsg(target, kind, text) {
   target.textContent = text;
 }
 
-const intFmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
-const money = (n) => (n == null ? '—'
+const intFmt = (n) => (n == null ? '' : Number(n).toLocaleString('en-US'));
+const money = (n) => (n == null ? ''
   : '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const fmtCost = (n) => (n == null ? '—' : '$' + Number(n).toFixed(4));
-const pctFmt = (n) => (n == null ? '—' : (Number(n) * 100).toFixed(1) + '%');
+const fmtCost = (n) => (n == null ? '' : '$' + Number(n).toFixed(4));
+const pctFmt = (n) => (n == null ? '' : (Number(n) * 100).toFixed(1) + '%');
 
 function fmtBytes(n) {
-  if (n == null) return '—';
+  if (n == null) return '';
   const v = Number(n);
   if (v >= 1024 * 1024 * 1024) return (v / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
   if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
@@ -172,15 +168,15 @@ function fmtBytes(n) {
 // new Date('YYYY-MM-DD') parses as UTC and can render the PRIOR day in
 // negative-offset timezones; never route plain dates through Date.
 function fmtISODate(v) {
-  if (!v) return '—';
+  if (!v) return '';
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v));
   return m ? m[2] + '/' + m[3] + '/' + m[1] : String(v);
 }
 
 function fmtDateTime(iso) {
-  if (!iso) return '—';
+  if (!iso) return '';
   const d = new Date(iso);
-  return isNaN(d) ? '—' : d.toLocaleString([], {
+  return isNaN(d) ? '' : d.toLocaleString([], {
     year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   });
 }
@@ -194,21 +190,22 @@ function utcStr(iso) {
 // Relative time ("2h ago") with the exact timestamp on hover — timestamps
 // render through relTimeEl() so every one carries the hover detail.
 function relTime(iso) {
-  if (!iso) return '—';
+  if (!iso) return '';
   const t = Date.parse(iso);
-  if (isNaN(t)) return '—';
+  if (isNaN(t)) return '';
   const s = Math.round((Date.now() - t) / 1000);
   if (s < 0) return 'just now';
-  if (s < 60) return s + 's ago';
+  const unit = (n, one) => n + ' ' + one + (n === 1 ? '' : 's') + ' ago';
+  if (s < 60) return unit(s, 'second');
   const m = Math.round(s / 60);
-  if (m < 60) return m + 'm ago';
+  if (m < 60) return unit(m, 'minute');
   const h = Math.round(m / 60);
-  if (h < 24) return h + 'h ago';
+  if (h < 24) return unit(h, 'hour');
   const d = Math.round(h / 24);
-  if (d < 30) return d + 'd ago';
+  if (d < 30) return unit(d, 'day');
   const mo = Math.round(d / 30);
-  if (mo < 12) return mo + 'mo ago';
-  return Math.round(mo / 12) + 'y ago';
+  if (mo < 12) return unit(mo, 'month');
+  return unit(Math.round(mo / 12), 'year');
 }
 
 function relTimeEl(iso) {
@@ -216,9 +213,9 @@ function relTimeEl(iso) {
 }
 
 function fmtDur(ms) {
-  if (ms == null) return '—';
+  if (ms == null) return '';
   const n = Number(ms);
-  if (isNaN(n)) return '—';
+  if (isNaN(n)) return '';
   return n >= 1000 ? (n / 1000).toFixed(1) + 's' : n + 'ms';
 }
 
@@ -366,11 +363,6 @@ function toast(kind, text) {
 // ---------------------------------------------------------------------------
 const layerEl = document.getElementById('layer');
 
-function closeTopLayer() {
-  const last = layerEl.lastElementChild;
-  if (last) last.remove();
-}
-
 function openLayer(contentEl, onBackdrop) {
   const wrap = el('div', {});
   const backdrop = el('div', { class: 'layer-backdrop', onclick: () => { if (onBackdrop) onBackdrop(); } });
@@ -491,7 +483,8 @@ function chartTip(html, cx, cy) {
 function hideChartTip() { if (chartTipEl) chartTipEl.style.display = 'none'; }
 
 function lineChart(series, opts = {}) {
-  const W = 720, H = opts.height || 200, PADL = 34, PADR = 8, PADT = 10, PADB = 20;
+  const W = opts.width || 720, H = opts.height || 200, PADL = 34, PADR = 8, PADT = 10, PADB = opts.fontSize ? opts.fontSize + 14 : 20;
+  const FS = opts.fontSize || 10;
   const xs = series[0] ? series[0].points.map((p) => p.x) : [];
   const n = xs.length;
   const maxY = Math.max(1, ...series.flatMap((s) => s.points.map((p) => p.y)));
@@ -514,15 +507,15 @@ function lineChart(series, opts = {}) {
     const v = Math.round((maxY * g) / 3);
     const gy = y(v);
     svg.append(mk('line', { x1: PADL, x2: W - PADR, y1: gy, y2: gy, stroke: 'var(--border)', 'stroke-width': 1 }));
-    const label = mk('text', { x: PADL - 6, y: gy + 3.5, 'text-anchor': 'end', 'font-size': 10, fill: 'var(--text-3)' });
+    const label = mk('text', { x: PADL - 6, y: gy + 3.5, 'text-anchor': 'end', 'font-size': FS, fill: 'var(--text-3)' });
     label.textContent = String(v);
     svg.append(label);
   }
   // x labels: ~5 evenly spaced (MM-DD)
-  const step = Math.max(1, Math.floor(n / 5));
+  const step = Math.max(1, Math.floor(n / (opts.labels || 5)));
   for (let i = 0; i < n; i += step) {
-    const label = mk('text', { x: x(i), y: H - 5, 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--text-3)' });
-    label.textContent = String(xs[i]).slice(5);
+    const label = mk('text', { x: x(i), y: H - 5, 'text-anchor': 'middle', 'font-size': FS, fill: 'var(--text-3)' });
+    label.textContent = opts.xFormat ? opts.xFormat(xs[i]) : String(xs[i]).slice(5);
     svg.append(label);
   }
 
@@ -552,7 +545,7 @@ function lineChart(series, opts = {}) {
     hover.setAttribute('x1', x(i));
     hover.setAttribute('x2', x(i));
     hover.setAttribute('visibility', 'visible');
-    const box = el('div', {}, el('div', { class: 'strong', text: xs[i] }),
+    const box = el('div', {}, el('div', { class: 'strong', text: opts.xFormat ? opts.xFormat(xs[i]) : xs[i] }),
       series.map((s) => el('div', {},
         el('span', { class: 'swatch', style: 'background:' + s.color + ';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px' }),
         s.label + ': ' + (opts.yFormat ? opts.yFormat(s.points[i].y) : s.points[i].y))));
@@ -569,15 +562,14 @@ function lineChart(series, opts = {}) {
   return wrap;
 }
 
-// Zero-fill a per-day array over the trailing N UTC days.
+// Zero-fill a per-day array over the trailing N Eastern days (the server buckets by Eastern day).
 // rows: [{date|day: 'YYYY-MM-DD', ...}]; blank(dayStr) builds an empty row.
 function zeroFillDays(rows, days, keyField, blank) {
   const byDay = new Map(rows.map((r) => [String(r[keyField] || '').slice(0, 10), r]));
   const out = [];
-  const now = new Date();
+  const today = Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }));
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-    const key = d.toISOString().slice(0, 10);
+    const key = new Date(today - i * 86400000).toISOString().slice(0, 10);
     out.push(byDay.get(key) || blank(key));
   }
   return out;
@@ -610,24 +602,21 @@ function toCSV(rows) {
 
 // ---------------------------------------------------------------------------
 // Hash router — #/today, #/users, #/user/{id}/{tab}, #/deal/{id}, #/stats,
-// #/tools/{tab}, #/log, #/settings, #/more. Back/forward + refresh work; the
-// deal drawer layers over the remembered base route. route.name is the screen
-// views.js draws; route.nav is the rail item it lights. Problems, Messages and
-// Updates draw the screens that hold them until their own views arrive.
+// #/tools/{tab}, #/log, #/settings, #/updates, #/more. Back/forward + refresh
+// work; the deal drawer layers over the remembered base route. route.name is the
+// screen drawn; route.nav is the rail item it lights.
 // ---------------------------------------------------------------------------
-const NAV_OF = { today: 'today', users: 'reps', user: 'reps', stats: 'trends', tools: 'tools', log: 'tools', settings: 'settings', more: 'more' };
-const SCREEN_OF = { problems: 'stats', messages: 'settings', updates: 'settings' };
+const NAV_OF = { today: 'today', more: 'more' };
 
 // A screen in its own file registers in DT.screens (set up in the namespace
 // below): DT.screens[name] = { nav, view(route), onRoute(route), leave() }.
-// A registered name wins over SCREEN_OF and NAV_OF.
+// Every screen but Today and More is registered, and says which rail item it lights.
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '');
   const parts = h.split('/').filter(Boolean).map(decodeURIComponent);
   const hash = parts[0];
   const own = Object.hasOwn(window.DT.screens, hash) ? window.DT.screens[hash] : null;
   if (own) return { name: hash, args: parts.slice(1), nav: own.nav || hash };
-  if (Object.hasOwn(SCREEN_OF, hash)) return { name: SCREEN_OF[hash], args: parts.slice(1), nav: hash };
   if (hash === 'deal') return { name: 'deal', args: parts.slice(1) };
   if (Object.hasOwn(NAV_OF, hash)) return { name: hash, args: parts.slice(1), nav: NAV_OF[hash] };
   return { name: 'today', args: [], nav: 'today' };
@@ -736,12 +725,12 @@ async function probe() {
 // ---------------------------------------------------------------------------
 window.DT = {
   screens: {},
-  db, state, adminApi, ApiError,
+  db, state, adminApi,
   el, setMsg, tip, toast,
   intFmt, money, fmtCost, pctFmt, fmtBytes, fmtISODate, fmtDateTime, utcStr,
   relTime, relTimeEl, fmtDur, humanize, truncate, fmtVal, valueEq, num,
   configToMap, normalizeConfig,
-  confirmModal, openLayer, closeTopLayer, openLightbox,
+  confirmModal, openLayer, openLightbox,
   buildTable, skeletonRows, emptyState,
   lineChart, zeroFillDays,
   downloadBlob, toCSV,

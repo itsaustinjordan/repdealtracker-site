@@ -1,0 +1,89 @@
+/* Tools (admin/tools.js, import.js). Phone first; the Mac rules are at the end. Uses
+   the shell's tokens from style.css, so light and dark follow. Every class starts
+   with tw-. The tables, the check cards and the Import screens keep style.css's
+   classes (check-card, imp-*, table-wrap); the open-out confirm (out-) is
+   settings.css. The card look is copied from messages.css. */
+
+.tw-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tw-head h1 { display: none; font: 700 28px/34px var(--fig); letter-spacing: -.02em; }
+.tw-about { font-size: 15px; line-height: 22px; color: var(--text-2); margin: 0; max-width: 70ch; }
+.tw-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.tw-state { font-size: 14px; line-height: 20px; color: var(--text-2); margin: 0; }
+.tw-retry { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.tw-s { font-size: 13px; line-height: 19px; color: var(--text-2); margin: 0 0 8px; max-width: 70ch; }
+.tw-hint { display: block; font-size: 13px; line-height: 19px; color: var(--text-2); margin: 0 0 8px; max-width: 70ch; font-weight: 400; }
+.tw-note { font: 600 14px/20px var(--font); color: var(--success); margin: 0 0 10px; }
+.tw-bad { font: 600 13px/19px var(--font); color: var(--danger); margin: 8px 0 0; }
+.tw-bad:empty { display: none; }
+
+/* the tabs: chips that scroll sideways on the phone */
+.tw-chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+.tw-chips::-webkit-scrollbar { display: none; }
+.tw-chip { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 600 13px/18px var(--font); cursor: pointer; }
+.tw-chip.on { background: var(--ink-1); border-color: var(--ink-1); color: #fff; }
+:root[data-theme="dark"] .tw-chip.on { background: var(--accent-fill); border-color: var(--accent-fill); }
+
+.tw-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+.tw-card > h3 { font: 600 13px/18px var(--font); letter-spacing: 0; color: var(--text-2); margin: 0 0 8px; }
+.tw-card .table-wrap { margin-top: 8px; }
+.tw-fig { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 10px; }
+.tw-fig b { font: 700 32px/36px var(--fig); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.tw-fig small { font: 500 14px/20px var(--font); color: var(--text-2); }
+.tw-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tw-btns { margin-top: 12px; }
+.tw-inline { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; color: var(--text-2); }
+.tw-inline input { width: 90px; }
+.tw-slot:empty { display: none; }
+.tw-slot { margin-top: 12px; }
+.tw-checks { display: flex; flex-direction: column; }
+.tw-bar .btn, .tw-card .btn, .tw-btns .btn { min-height: 44px; border-radius: 999px; padding: 0 16px; }
+.tw-bar .btn-primary, .tw-card .btn-primary { background: var(--accent-fill); border-color: transparent; color: #fff; }
+.tw-bar .btn-primary:hover { background: var(--accent-strong); }
+.tw-bar .btn.quiet { background: var(--surface-2); border-color: transparent; }
+.tw-card input[type="text"], .tw-card input[type="number"] { min-height: 44px; font-size: 16px; border-radius: 10px; }
+
+/* data checks: tag and title on one line, then the count and Show */
+.tw-ch { flex-direction: column; align-items: stretch; gap: 4px; }
+.tw-ch1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tw-ch2 { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.tw-show { color: var(--accent); font-weight: 600; margin-left: auto; }
+.tw-tag { flex: none; padding: 1px 9px; border-radius: 999px; font: 600 12px/20px var(--font); background: var(--surface-2); color: var(--text-2); }
+.tw-tag.bad { background: var(--danger-tint); color: var(--danger); }
+.tw-tag.warn { background: var(--warning-tint); color: var(--warning); }
+.tw-clean .check-head { opacity: .7; }
+.tw-checks .check-card + .check-card { margin-top: 10px; }
+
+/* storage: one row for each photo */
+.tw-photos { display: flex; flex-direction: column; margin-top: 8px; }
+.tw-photo { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); min-height: 44px; }
+.tw-photo input[type="checkbox"] { width: 22px; height: 22px; flex: none; }
+.tw-photo .orphan-thumb, .tw-nopic { flex: none; width: 56px; height: 56px; }
+.tw-nopic { display: grid; place-items: center; border-radius: 6px; background: var(--surface-2); color: var(--text-3); font-size: 11px; line-height: 14px; text-align: center; }
+.tw-pt { min-width: 0; }
+.tw-pt .tw-s { margin: 0; }
+.tw-recent { margin-left: 8px; padding: 1px 9px; border-radius: 999px; font: 600 12px/20px var(--font); background: var(--warning-tint); color: var(--warning); }
+
+/* the log: one sentence a change, then who and when */
+.tw-log { padding-top: 6px; padding-bottom: 6px; }
+.tw-lrow { display: block; padding: 12px 0; border-top: 1px solid var(--border); color: var(--text); }
+.tw-log > .tw-lrow:first-child { border-top: 0; }
+a.tw-lrow:hover { text-decoration: none; }
+.tw-lt { font-weight: 600; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.tw-lrow .tw-s { margin: 2px 0 0; }
+
+/* the Mac, with the rail */
+@media (min-width: 861px) {
+  .tw-page { gap: 16px; }
+  .tw-head h1 { display: block; }
+  .tw-body { gap: 16px; }
+  .tw-chips { margin: 0; padding: 0; flex-wrap: wrap; overflow: visible; }
+  .tw-card { padding: 20px; }
+}
+
+/* table sizes: long table names wrap so the numbers stay in view, even at 130% text */
+.tw-card td .mono-sm { overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .tw-card { padding: 14px 12px; }
+  .tw-card th, .tw-card td { padding: 8px 4px; }
+  .tw-card .table-wrap { margin-left: -4px; margin-right: -4px; }
+}
