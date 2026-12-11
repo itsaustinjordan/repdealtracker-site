@@ -487,7 +487,11 @@ function lineChart(series, opts = {}) {
   const FS = opts.fontSize || 10;
   const xs = series[0] ? series[0].points.map((p) => p.x) : [];
   const n = xs.length;
-  const maxY = Math.max(1, ...series.flatMap((s) => s.points.map((p) => p.y)));
+  // The top of the scale is three round steps (0, 5, 10, 15), not a third of the largest value.
+  const top = Math.max(1, ...series.flatMap((s) => s.points.map((p) => p.y)));
+  const raw = top / 3, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const stepY = Math.max(1, [1, 2, 5, 10].map((m) => m * mag).find((v) => v >= raw));
+  const maxY = stepY * 3;
   const x = (i) => (n <= 1 ? PADL : PADL + (i * (W - PADL - PADR)) / (n - 1));
   const y = (v) => PADT + (H - PADT - PADB) * (1 - v / maxY);
   const svgNS = 'http://www.w3.org/2000/svg';
@@ -504,17 +508,18 @@ function lineChart(series, opts = {}) {
 
   // y gridlines (4) + labels
   for (let g = 0; g <= 3; g++) {
-    const v = Math.round((maxY * g) / 3);
+    const v = stepY * g;
     const gy = y(v);
     svg.append(mk('line', { x1: PADL, x2: W - PADR, y1: gy, y2: gy, stroke: 'var(--border)', 'stroke-width': 1 }));
     const label = mk('text', { x: PADL - 6, y: gy + 3.5, 'text-anchor': 'end', 'font-size': FS, fill: 'var(--text-3)' });
     label.textContent = String(v);
     svg.append(label);
   }
-  // x labels: ~5 evenly spaced (MM-DD)
-  const step = Math.max(1, Math.floor(n / (opts.labels || 5)));
-  for (let i = 0; i < n; i += step) {
-    const label = mk('text', { x: x(i), y: H - 5, 'text-anchor': 'middle', 'font-size': FS, fill: 'var(--text-3)' });
+  // x labels: evenly spaced, the first and the last day always named (MM-DD)
+  const marks = Math.min(n, opts.labels || 5);
+  for (let k = 0; k < marks; k++) {
+    const i = marks === 1 ? 0 : Math.round((k * (n - 1)) / (marks - 1));
+    const label = mk('text', { x: x(i), y: H - 5, 'text-anchor': k === 0 ? 'start' : k === marks - 1 ? 'end' : 'middle', 'font-size': FS, fill: 'var(--text-3)' });
     label.textContent = opts.xFormat ? opts.xFormat(xs[i]) : String(xs[i]).slice(5);
     svg.append(label);
   }

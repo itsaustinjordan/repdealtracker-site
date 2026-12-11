@@ -691,7 +691,7 @@ function importPaidWords(paid) {
   if (!paid || !paid.state) return '';
   const at = paid.rate != null ? ' at ' + importPct(paid.rate) : '';
   switch (paid.state) {
-    case 'paid': return 'Paid ' + money(paid.amount) + at;
+    case 'paid': return 'Paid ' + amt(paid.amount) + at;
     case 'not_paid': return 'NOT PAID' + (paid.amount != null ? ' (would be ' + money(paid.amount) + at + ')' : '');
     case 'pending': return 'Not paid yet' + (paid.amount != null ? ' (' + money(paid.amount) + at + ' due)' : '');
     case 'chargeback': return 'Charged back' + (paid.amount != null ? ' (' + money(paid.amount) + ')' : '');
@@ -839,7 +839,7 @@ const IMPORT_Q = {
   },
   splitShellReview: {
     headline: (pl) => 'Westgate paid ' + amt(pl.context && pl.context.shell_paid) + ' on a paperwork twin of ' + ((pl.context && pl.context.kept_account) || 'another deal') + '.',
-    meaning: (pl) => (pl.context ? 'Added to the kept deal it would be ' + importPct(pl.context.implied_rate) + ' of ' + amt(pl.context.kept_volume) + ', not ' + importPct(pl.context.kept_rate) + '.' : null),
+    meaning: (pl) => (pl.context && pl.context.implied_rate != null && pl.context.kept_rate != null ? 'Added to the kept deal it would be ' + importPct(pl.context.implied_rate) + ' of ' + amt(pl.context.kept_volume) + ', not ' + importPct(pl.context.kept_rate) + '.' : null),
     button: (key, label) => (key === 'fold_with_flag' ? 'Add it to the kept deal, flagged' : key === 'own_deal' ? 'Separate deal, I will enter it' : key === 'leave' ? 'Leave it out' : label),
     done: (key, answer, pl) => {
       const amt = pl && pl.context && pl.context.shell_paid != null ? 'The ' + money(pl.context.shell_paid) + ' payment' : 'The payment';
@@ -1287,7 +1287,7 @@ function importDoneBullets(r, screen, will, extra) {
   else ul.append(importBullet((will ? 'Will import ' : 'Imported ') + importPlural(c.total || 0, 'deal', 'deals') + ': ' + breakdown + '.'));
   if (cm) {
     const imp = cm.imported || {};
-    ul.append(importBullet((will ? 'Applies' : 'Applied') + ' Westgate’s paid amounts to ' + importPlural(imp.count || 0, 'deal', 'deals') + ', ' + money(imp.total) + '.',
+    ul.append(importBullet((will ? 'Applies' : 'Applied') + ' Westgate’s paid amounts to ' + importPlural(imp.count || 0, 'deal', 'deals') + ', ' + amt(imp.total) + '.',
       (imp.rows || []).length ? () => importObjTable(imp.rows, [{ key: 'account', label: 'Account' }, { key: 'owner', label: 'Owner' }, { key: 'imported_amount', label: 'Westgate paid', cls: 'num' }, { key: 'imported_rate', label: 'Rate', fmt: importPct }, { key: 'computed_amount', label: 'Standard rate would be', cls: 'num' }]) : null));
   }
   if (n.alreadyN) {
@@ -1305,7 +1305,7 @@ function importDoneBullets(r, screen, will, extra) {
   }
   if (n.foldedN || n.flaggedN) {
     ul.append(importBullet((will ? 'Folds ' : 'Folded ') + importPlural(n.foldedN + n.flaggedN, 'split payment', 'split payments') + ' into ' + (n.foldedN + n.flaggedN === 1 ? 'its deal' : 'their deals') + (n.flaggedN ? ', ' + intFmt(n.flaggedN) + ' flagged for a glance.' : '.'), () => el('div', {},
-      n.foldedN ? importObjTable(cm.folded.map((f) => ({ kept_account: f.kept_account, shells: f.shells.map((s) => s.account + ' ' + money(s.amount)).join(', '), sum: f.sum })), [{ key: 'kept_account', label: 'Deal' }, { key: 'shells', label: 'Payments added' }, { key: 'sum', label: 'Commission now', cls: 'num' }]) : null,
+      n.foldedN ? importObjTable(cm.folded.map((f) => ({ kept_account: f.kept_account, shells: f.shells.map((s) => s.account + ' ' + amt(s.amount)).join(', '), sum: f.sum })), [{ key: 'kept_account', label: 'Deal' }, { key: 'shells', label: 'Payments added' }, { key: 'sum', label: 'Commission now', cls: 'num' }]) : null,
       n.flaggedN ? importObjTable(cm.flagged_shells, [{ key: 'kept_account', label: 'Deal' }, { key: 'account', label: 'Payment on' }, { key: 'amount', label: 'Added', cls: 'num' }, { key: 'implied_rate', label: 'Rate it implies', fmt: importPct }]) : null)));
   }
   if (n.tombN) {

@@ -118,6 +118,7 @@ function paintRail(active) {
     a.classList.toggle('on', is);
     if (is) on = a;
   }
+  railHl.style.opacity = on ? '' : '0'; // More has no rail item, so no item is lit
   placeLight(on, lastPlaced !== null);
   lastPlaced = active;
 }

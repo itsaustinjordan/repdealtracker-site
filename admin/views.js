@@ -545,7 +545,7 @@ function renderReplay(dr) {
   card.append(el('div', { class: 'callout callout-info', style: 'margin-bottom:12px' },
     el('div', { class: 'callout-body' },
       el('strong', { text: 'Diagnostic only. Nothing was changed' }),
-      ['Prompt ' + (r.prompt_version || 'unknown'), intFmt(r.input_tokens) + ' in / ' + intFmt(r.output_tokens) + ' out tokens', r.est_cost_usd == null ? null : 'est. ' + fmtCost(r.est_cost_usd)].filter(Boolean).join(' · '))));
+      ['Prompt ' + (r.prompt_version || 'unknown'), (r.input_tokens == null || r.output_tokens == null ? null : intFmt(r.input_tokens) + ' in / ' + intFmt(r.output_tokens) + ' out tokens'), r.est_cost_usd == null ? null : 'est. ' + fmtCost(r.est_cost_usd)].filter(Boolean).join(' · '))));
 
   const stored = r.stored_fields || {};
   const replayed = r.replayed_fields || {};

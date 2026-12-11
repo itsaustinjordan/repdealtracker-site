@@ -1110,7 +1110,7 @@ function freePanel(P, u, p) {
     will: () => [parsed() == null ? 'Enter a whole number from 0 to 10,000.'
       : who + ' may use ' + intFmt(parsed()) + ' free scans in total. ' + intFmt(fs.used) + ' used so far.',
     'Comped and paying reps are never limited.'],
-    also: fs.override != null ? [{ label: 'Use the usual ' + intFmt(fs.cap), run: () => set(null) }] : [],
+    also: fs.override != null ? [{ label: 'Use the usual free scans', run: () => set(null) }] : [],
     run: () => set(parsed()),
     after: afterChange(P),
   });

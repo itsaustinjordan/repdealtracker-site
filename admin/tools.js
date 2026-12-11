@@ -179,14 +179,14 @@ function integrityChecks(resp) {
 // Storage
 // ---------------------------------------------------------------------------
 function storageTab() {
-  const parts = [el('div', { class: 'tw-bar' }, run('Run storage report', runStorage, C.storageRunning, 'Scanning bucket…'))];
+  const parts = [el('div', { class: 'tw-bar' }, run('Run storage report', runStorage, C.storageRunning, 'Counting photos…'))];
   if (C.storageRunning) return parts.concat(loadingCard(5, 24));
   if (C.storageErr) return parts.concat(failedCard(C.storageErr, runStorage));
-  if (!C.storage) return parts.concat(card(null, el('p', { class: 'tw-state', text: 'Not run yet. Run the storage report to count the image bucket. It takes a few seconds.' })));
+  if (!C.storage) return parts.concat(card(null, el('p', { class: 'tw-state', text: 'Not run yet. Run the storage report to count the stored photos. It takes a few seconds.' })));
   const s = C.storage;
   const used = s.bucket.total_bytes / GB;
 
-  parts.push(card('Bucket total',
+  parts.push(card('Stored photos',
     el('div', { class: 'tw-fig' }, el('b', { text: fmtBytes(s.bucket.total_bytes) }), el('small', { text: 'in ' + intFmt(s.bucket.object_count) + (s.bucket.object_count === 1 ? ' photo' : ' photos') })),
     el('div', { class: 'progress' + (used >= 0.8 ? ' warn' : '') }, el('span', { style: 'width:' + Math.min(100, used * 100).toFixed(2) + '%' })),
     el('p', { class: 'tw-s', text: (used * 100).toFixed(1) + '% of the 1 GB storage allowance' })));
@@ -198,7 +198,7 @@ function storageTab() {
       el('div', { class: 'progress' }, el('span', { style: 'width:' + Math.min(100, (u.total_bytes / GB) * 100).toFixed(2) + '%' })),
       el('span', { class: 'tw-s', text: fmtBytes(u.total_bytes) + ', ' + intFmt(u.object_count) + (u.object_count === 1 ? ' photo' : ' photos') })));
   }
-  if (!(s.per_user || []).length) perUser.append(emptyState('Bucket is empty', 'Nothing has been uploaded yet.'));
+  if (!(s.per_user || []).length) perUser.append(emptyState('No photos stored', 'Nothing has been uploaded yet.'));
   parts.push(perUser);
 
   const nameById = new Map((C.users || []).map((u) => [u.user_id, repName(u)]));
@@ -238,7 +238,7 @@ function storageTab() {
       openOut(slot, {
         ask: 'Delete ' + paths.length + (paths.length === 1 ? ' photo' : ' photos') + ' with no deal?', confirm: 'Delete photos', danger: true, typed: 'DELETE',
         will: ['Permanently removes these photos from storage. They belong to no live deal. Photos of restorable deleted deals are protected until their history is pruned.',
-          'If one is a scan happening right now (uploaded within the last day and marked recent), that rep’s View Original breaks for the deal they are about to save.',
+          'If one is a scan happening right now (uploaded within the last day and marked recent), that rep loses the photo on the deal they are about to save.',
           'The server checks every path again and refuses anything a live deal or a restorable deletion still claims. This cannot be undone.'],
         run: async () => {
           const resp = await adminApi('delete_orphans', { paths, confirm: 'DELETE' });
@@ -279,7 +279,7 @@ function dataTab() {
     openOut(slot, {
       ask: 'Prune audit history older than ' + m + ' months?', confirm: 'Prune rows', danger: true, typed: 'PRUNE',
       will: ['Permanently deletes every audit history row older than ' + m + ' months. This cannot be undone.',
-        'Restore snapshots older than the cutoff are destroyed with it. Deals deleted before the cutoff can never be restored again, and their photos become deletable orphans.'],
+        'Restore snapshots older than the cutoff are destroyed with it. Deals deleted before the cutoff can never be restored again, and their photos become photos with no deal.'],
       run: async () => {
         const resp = await adminApi('prune_table', { table: 'audit_log', older_than_months: m, confirm: 'PRUNE' });
         notes.prune = 'Pruned ' + intFmt(resp.deleted) + (resp.deleted === 1 ? ' row' : ' rows') + ' from the audit history.';

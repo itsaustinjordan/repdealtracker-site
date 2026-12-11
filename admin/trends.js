@@ -12,7 +12,7 @@ const {
 } = window.DT;
 
 const DAYS = 30;
-const CHART_W = () => (window.innerWidth < 861 ? 340 : 560);
+const CHART_W = () => (window.innerWidth < 1200 ? 340 : 560);
 const plural = (n, one, many) => (n === 1 ? one : many);
 const dayWord = (key) => new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
 
