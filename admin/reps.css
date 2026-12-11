@@ -137,7 +137,7 @@
 .rp-kv b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 .rp-kv .rp-link, .rp-cap .rp-link { text-decoration: none; margin-left: 8px; }
 
-.rp-finder { margin-top: -1px; }
+.rp-finder { margin-top: 12px; }
 .rp-sub2 { margin-top: 12px; }
 .rp-deallist { margin-top: 8px; }
 .rp-deal { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); min-width: 0; color: var(--text); min-height: 44px; }
