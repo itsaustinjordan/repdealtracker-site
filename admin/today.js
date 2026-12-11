@@ -179,7 +179,7 @@ function staleAt(T) {
 const skeleton = (w) => el('span', { class: 'skeleton t-sk', style: w ? 'width:' + w + 'px' : null });
 const failedNote = (text) => el('span', { class: 't-failed', text: text || 'Could not load' });
 const adminTag = (T, id) => (T.admins.s === 'ok' && T.admins.v.has(id) ? el('span', { class: 't-tag', text: 'Admin' }) : null);
-const retry = () => el('button', { class: 't-retry', type: 'button', onclick: () => loadToday(true) }, 'Try again');
+const retry = () => el('button', { class: 't-retry', type: 'button', onclick: () => { loadToday(true); window.DT.problemsRetry(); } }, 'Try again');
 const cardFailed = () => el('p', { class: 't-state' }, 'Could not load. ', retry());
 const chevron = () => icon('right', true);
 
@@ -331,9 +331,10 @@ function needsRows(T, todayKey) {
     }
   }
   const since = newSince(T);
-  const fresh = since && (T.problems.s === 'ok' ? T.problems.v : []).filter(since.isNew).sort((a, b) => b.events - a.events)[0];
-  if (fresh) {
-    rows.push({ tone: 'bad', title: 'A new error since the ' + etMonthDay(since.latest) + ' update', sub: fresh.explain.title + ' for ' + fresh.reps + ' ' + plural(fresh.reps, 'rep', 'reps') + '.', href: 'problems' });
+  // New causes as Problems judges them: one dealt with is no longer a row, one that happened again is.
+  const fresh = (window.DT.problemsToday() || []).filter((g) => g.fresh && !g.dealt).sort((a, b) => b.events - a.events)[0];
+  if (since && fresh) {
+    rows.push({ tone: 'bad', title: 'A new error since the ' + etMonthDay(since.latest) + ' update', sub: fresh.title + ' for ' + fresh.people.size + ' ' + plural(fresh.people.size, 'rep', 'reps') + '.', href: 'problems' });
   }
   if (d && !d.budget_tripped && d.monthly_budget_usd > 0 && d.mtd_cost_usd / d.monthly_budget_usd >= 0.8) {
     rows.push({ tone: 'warn', title: 'Close to the monthly budget', sub: dollars(d.mtd_cost_usd) + ' of ' + dollars(d.monthly_budget_usd) + ' used this month.', href: 'settings' });
@@ -440,6 +441,7 @@ function problemsCard(T) {
   if (!T.problems.v.some((p) => p.explain.kind !== 'limit')) { card.append(el('p', { class: 't-state', text: 'No problems today.' })); return card; }
   // Judged as Problems judges them: red when not dealt with, a cause dealt with plain and last.
   const judged = window.DT.problemsToday();
+  if (judged === false) { card.append(cardFailed()); return card; }
   if (!judged) { card.append(skeleton(), el('br'), skeleton(180)); return card; }
   const tier = (g) => (g.tone === 'bad' ? 0 : g.dealt ? 2 : 1);
   const groups = judged.sort((a, b) => tier(a) - tier(b) || b.events - a.events);

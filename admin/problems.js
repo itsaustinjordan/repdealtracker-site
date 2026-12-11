@@ -309,9 +309,12 @@ function weekRed(since, c) {
 }
 
 // Today's card reads the same judgement: the causes of today, red first, a cause dealt with last.
-// Null until the read has landed.
+// Null until the read has landed, false when it failed.
 window.DT.problemsToday = () => (ok('today')
-  ? judged(reads.today.v.problems, newSince(reads.phones || { s: 'loading' }, reads['30'] || { s: 'loading' }), context()).filter((g) => g.kind !== 'limit') : null);
+  ? judged(reads.today.v.problems, newSince(reads.phones || { s: 'loading' }, reads['30'] || { s: 'loading' }), context()).filter((g) => g.kind !== 'limit')
+  : reads.today && reads.today.s === 'err' ? false : null);
+
+window.DT.problemsRetry = () => load(true);
 
 function updateBadge() {
   if (!ok('7')) return;
