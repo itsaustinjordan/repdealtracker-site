@@ -128,6 +128,7 @@
 .rp-mid { font-size: clamp(16px, 7.5cqw, 24px); overflow-wrap: anywhere; }
 .rp-mid { font: 700 24px/30px var(--fig); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .rp-cap { font-size: 13px; line-height: 18px; color: var(--text-2); margin-top: 2px; }
+.rp-split { margin-bottom: 8px; }
 .rp-why { font-size: 13px; line-height: 19px; color: var(--text-2); margin-top: 12px; }
 .rp-why.t0 { margin-top: 0; }
 .rp-kv { margin: 12px 0 16px; }

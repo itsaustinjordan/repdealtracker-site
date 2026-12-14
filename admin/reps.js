@@ -666,7 +666,7 @@ function paintPlan(P, u) {
   const change = el('button', { class: 'rp-link', type: 'button', onclick: () => toggle(P, 'free', () => freePanel(P, u, p)) }, 'Change');
   const freeRow = el('div', {}, el('span', { text: 'Free scans' }), el('b', {}, used, fs.override != null ? ' (set by you)' : '', change));
   // The server's own figure for the rep (the app's count: scans, scans in progress, typed deals).
-  const split = fs.scans == null ? null : el('div', { class: 'rp-cap' },
+  const split = fs.scans == null ? null : el('div', { class: 'rp-cap rp-split' },
     el('b', { text: intFmt(num(fs.scans)) }), plural(num(fs.scans), ' scan', ' scans') + ' + ',
     el('b', { text: intFmt(num(fs.typed_deals)) }), plural(num(fs.typed_deals), ' typed deal saved', ' typed deals saved'));
   if (kind === 'trial') put(card, head3('Plan · Free scans', change));
