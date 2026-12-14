@@ -479,10 +479,19 @@ function lastMessageCard(T) {
   const last = T.message.v;
   if (!last) card.append(el('p', { class: 't-state', text: 'Nothing sent yet.' }));
   else {
-    const seen = last.message.counts.seen;
-    card.append(el('div', { class: 't-mid' }, intFmt(seen), el('small', { text: 'of ' + intFmt(last.reps) })),
-      el('div', { class: 't-cap', text: 'have seen “' + truncate(last.message.title || last.message.body, 40) + '”' }),
-      el('div', { class: 't-prog' }, el('i', { style: 'width:' + (last.reps > 0 ? Math.min(100, seen / last.reps * 100) : 0) + '%' })));
+    const m = last.message;
+    const lockOnly = m.in_app === false;
+    const { push_sent: sent, push_opened: opened } = m.counts;
+    const seen = lockOnly ? opened : m.counts.seen;
+    const of = lockOnly ? sent : last.reps;
+    const to = 'messages/' + m.id;
+    const noSend = Math.max(0, last.reps - sent);
+    const line = (n, text) => (n > 0 ? route(to, { class: 't-lockline' }, el('b', { text: intFmt(n) }), ' ' + text) : null);
+    card.append(el('div', { class: 't-mid' }, lockOnly ? route(to, {}, intFmt(seen)) : intFmt(seen), el('small', { text: 'of ' + intFmt(of) + (lockOnly ? ' sent' : '') })),
+      el('div', { class: 't-cap', text: (lockOnly ? 'opened “' : 'have seen “') + truncate(m.title || m.body, 40) + '”' }),
+      el('div', { class: 't-prog' }, el('i', { style: 'width:' + (of > 0 ? Math.min(100, seen / of * 100) : 0) + '%' })),
+      lockOnly ? line(sent - opened, 'sent without an open') : null,
+      lockOnly ? line(noSend, 'with no recorded send') : null);
   }
   card.append(route('messages', { class: 't-more' }, 'Write a message', chevron()));
   return card;

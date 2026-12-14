@@ -129,6 +129,9 @@ button.t-more { border: 0; background: none; cursor: pointer; }
 .k-b { background: color-mix(in srgb, var(--accent-fill) 50%, var(--surface-2)); }
 .k-c { background: color-mix(in srgb, var(--accent-fill) 22%, var(--surface-2)); }
 .k-d { background: var(--border-strong); }
+.t-mid a { color: inherit; }
+.t-lockline { display: block; font-size: 13px; line-height: 18px; color: var(--text-2); margin-bottom: 4px; }
+.t-lockline b { color: var(--text); font-variant-numeric: tabular-nums; }
 .t-prog { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; margin-bottom: 10px; }
 .t-prog i { display: block; height: 100%; border-radius: 999px; background: var(--accent-fill); }
 .t-s3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
