@@ -111,6 +111,7 @@
 .t-andmore { margin-top: 4px; }
 button.t-more { border: 0; background: none; cursor: pointer; }
 .t-who2 b { font: 700 14px/18px var(--fig); font-variant-numeric: tabular-nums; }
+.t-who2 .n .f { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--danger); }
 .t-who2 b.bad { color: var(--danger); }
 .t-who2 b.dim { color: var(--text-3); }
 .t-who2 .mb { display: none; }
@@ -189,7 +190,6 @@ button.t-more { border: 0; background: none; cursor: pointer; }
   /* the name takes what it needs: the bar gives way first (to 48 px), then the chip goes (below), then the name wraps */
   .t-who2 .mb { display: block; flex: 0 1000000 96px; min-width: 48px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
   .t-who2 .mb u { display: block; height: 100%; border-radius: 3px; background: var(--text-3); }
-  .t-who2 .mb u.bad { background: var(--danger); }
   .t-who2 b { min-width: 22px; text-align: right; }
 }
 

@@ -383,20 +383,20 @@ function onAppCard(T) {
   if (!on.length) { card.append(el('p', { class: 't-state', text: 'Nobody has opened the app today.' })); return card; }
   const shown = on.slice(0, SHOWN_ON_APP);
   const rows = Math.ceil(shown.length / 2);
-  // The bar counts tries (read plus failed), so a rep whose scans all failed still has a red bar.
-  const top = Math.max(1, ...shown.map((r) => r.scans_today + r.failed_today));
+  // Bars and their scale count scans alone; failed batches get their own line under the name.
+  const top = Math.max(1, ...shown.map((r) => r.scans_today));
   // Down the left column, then the right.
   const grid = el('div', { class: 't-who2', style: '--rows:' + rows }, shown.map((r, i) => {
     const name = nameIn(roster, r.user_id);
     const bad = r.failed_today > 0;
     return route('user/' + r.user_id + '/overview', { class: i === 0 ? 'c1' : i === rows ? 'c2' : null },
       el('span', { class: 't-av sm', text: initialsOf(name) }),
-      el('span', { class: 'n' }, name, adminTag(T, r.user_id)),
-      el('span', { class: 'mb' }, el('u', { class: bad ? 'bad' : null, style: 'width:' + ((r.scans_today + r.failed_today) / top * 100) + '%' })),
+      el('span', { class: 'n' }, name, adminTag(T, r.user_id), bad ? el('small', { class: 'f', text: r.failed_today + (r.failed_today === 1 ? ' failed batch' : ' failed batches') }) : null),
+      el('span', { class: 'mb' }, el('u', { style: 'width:' + (r.scans_today / top * 100) + '%' })),
       el('b', { class: bad ? 'bad' : r.scans_today === 0 ? 'dim' : null, text: intFmt(r.scans_today) }));
   }));
   const more = on.length > SHOWN_ON_APP ? route('users', { class: 't-more t-andmore' }, 'and ' + (on.length - SHOWN_ON_APP) + ' more', chevron()) : null;
-  card.append(el('div', {}, grid, more, el('p', { class: 't-why', text: 'Scans today beside each name. Red means some failed.' })));
+  card.append(el('div', {}, grid, more, el('p', { class: 't-why', text: 'Scans today beside each name. A failed batch returned no scans.' })));
   return card;
 }
 
