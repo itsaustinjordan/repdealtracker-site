@@ -364,16 +364,20 @@ function history(d) {
       const rest = names.length - shown.length;
       const text = shown.length > 1 ? shown.slice(0, -1).join(', ') + (rest ? ', ' + shown[shown.length - 1] : ' and ' + shown[shown.length - 1]) : shown[0];
       const who = whoOf(d, a, names, ['update_deal']);
-      out.push({ at: a.changed_at, kind: 'update', names, text: text + (rest ? ' and ' + rest + ' more' : '') + (who ? ', ' + who : '') + '.' });
+      const matched = oldR.commission_source !== 'imported' && newR.commission_source === 'imported';
+      out.push({ at: a.changed_at, kind: 'update', names, text: (matched ? 'Matched to payroll. ' : '') + text + (rest ? ' and ' + rest + ' more' : '') + (who ? ', ' + who : '') + '.' });
     } else if (a.action === 'DELETE') {
       const who = whoOf(d, a, [], []);
       out.push({ at: a.changed_at, kind: 'delete', names: [], text: 'Deleted' + (who ? ', ' + who : '') + '.' });
       born = true;
     } else if (a.action === 'INSERT') {
-      const imported = deal.commission_source === 'imported';
-      const base = born ? 'Restored' : imported ? 'Added by an import' : deal.entry_method === 'scanned' ? 'Saved from a scan' : 'Typed';
-      const who = imported && !born ? '' : whoOf(d, a, [], ['restore_deal']);
-      out.push({ at: a.changed_at, kind: 'insert', names: [], text: base + (who ? (base === 'Typed' ? ' ' : ', ') + who : '') + '.' });
+      const first = a.new_row || {};
+      const imported = first.commission_source === 'imported';
+      const base = born ? 'Restored' : imported ? 'Added by an import' : first.entry_method === 'scanned' ? 'Saved from a scan' : first.entry_method === 'manual' ? 'Typed' : '';
+      if (base) {
+        const who = imported && !born ? '' : whoOf(d, a, [], ['restore_deal']);
+        out.push({ at: a.changed_at, kind: 'insert', names: [], text: base + (who ? (base === 'Typed' ? ' ' : ', ') + who : '') + '.' });
+      }
       born = true;
     }
   }
@@ -769,6 +773,7 @@ function editPage(d) {
   const wasEls = new Map();
   const inputs = new Map();
   const errEls = new Map();
+  let stayEl = null;
   const fields = el('div', { class: 'dl-fields' });
   let penderCard = null;
   for (const [title, cols] of EDIT_GROUPS) {
@@ -777,12 +782,14 @@ function editPage(d) {
       const raw = col in edit.values ? edit.values[col] : encodeFieldValue(col, deal[col]);
       const input = fieldInput(col, raw, imported, edit, () => paintReview());
       const was = el('span', { class: 'dl-was' });
+      const stay = col === 'purchase_price' && deal.deal_type === 'new' ? el('span', { class: 'dl-was' }) : null;
+      if (stay) stayEl = stay;
       const err = el('span', { class: 'dl-err' });
       wasEls.set(col, was);
       errEls.set(col, err);
       inputs.set(col, input);
       body.append(el('label', { class: 'dl-f' + (input.tagName === 'TEXTAREA' || input.classList.contains('dl-pays') ? ' wide' : '') + (col === 'notes' ? ' bare' : '') },
-        col === 'notes' ? null : el('span', { class: 'dl-fl', text: labelOf(col) }), input, was, err));
+        col === 'notes' ? null : el('span', { class: 'dl-fl', text: labelOf(col) }), input, was, stay, err));
     }
     const card = title === 'Record'
       ? el('details', { class: 'dl-card dl-more' }, el('summary', {}, el('span', { text: title }), icon('right', true)), body)
@@ -837,6 +844,11 @@ function editPage(d) {
       was.textContent = changed ? 'was ' + (show(col, deal[col]) || 'empty') : '';
       inputs.get(col).classList.toggle('changed', changed);
       errEls.get(col).textContent = errors[col] || '';
+    }
+    if (stayEl) {
+      stayEl.textContent = 'purchase_price' in pending
+        ? [['volume', 'Volume'], ['commission_amount', 'Commission']].filter(([c]) => !(c in pending) && dollars(deal[c])).map(([c, w]) => w + ' stays ' + dollars(deal[c]) + '.').join(' ')
+        : '';
     }
     diffBox.replaceChildren(...keys.map((k) => {
       const years = k === 'additional_payments_due' && scheduleYears(deal.deal_date, deal[k], pending[k]);
