@@ -414,7 +414,8 @@ function signupsCard(T, todayKey) {
     const kind = kindOf(u);
     const used = u.free_scans ? u.free_scans.used : 0;
     const all = kind === 'pro';
-    const marks = all ? [true, true, true, true] : [true, used > 0 || !!u.last_scan_at, !!outOfFree(u), false];
+    const scanned = u.free_scans && u.free_scans.scans != null ? u.free_scans.scans > 0 : used > 0;
+    const marks = all ? [true, true, true, true] : [true, scanned || !!u.last_scan_at, !!outOfFree(u), false];
     const line = kind === 'pro' ? 'Subscribed' : kind === 'comped' ? 'Comped' : outOfFree(u) ? 'Out of free scans'
       : used === 0 ? 'Has not scanned yet' : used + ' of ' + u.free_scans.cap + ' free scans used';
     return route('user/' + u.user_id + '/overview', { class: 't-row' },
