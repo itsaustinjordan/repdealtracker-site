@@ -178,9 +178,14 @@ function plainDay(s, withWeekday) {
   return withWeekday ? weekdayOf(p).slice(0, 3) + ', ' + base : base;
 }
 const weekdayOf = (p) => new Date(Date.UTC(p[0], p[1] - 1, p[2], 12)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' });
-function plainShort(s) {
+function plainShort(s, withYear) {
   const p = ymd(s);
-  return p ? MONTHS[p[1] - 1] + ' ' + p[2] : '';
+  return p ? MONTHS[p[1] - 1] + ' ' + p[2] + (withYear ? ', ' + p[0] : '') : '';
+}
+// The review compares two schedules: years show on both sides if any payment on either falls outside the sale's year.
+function scheduleYears(saleDate, oldV, newV) {
+  const year = (ymd(saleDate) || ymd(todayKey()))[0];
+  return [oldV, newV].some((v) => Array.isArray(v) && v.some((p) => { const d = ymd(p.date); return d && d[0] !== year; }));
 }
 const daysUntil = (s) => {
   const p = ymd(s);
@@ -194,7 +199,7 @@ const SOURCES = { 'V.O.A.': 'VOA', 'WESTGATE RESORTS MARKETING': 'Hospitality', 
 const sourceName = (raw) => (raw ? SOURCES[String(raw).toUpperCase()] || raw : '');
 
 // One value as it reads on the page; '' when there is nothing to say.
-function show(col, v) {
+function show(col, v, withYear) {
   if (v === null || v === undefined || v === '') return '';
   if (MONEY_COLS.includes(col)) return dollars(v);
   if (PCT_COLS.includes(col)) return v + '%';
@@ -202,7 +207,7 @@ function show(col, v) {
   if (DATE_COLS.includes(col)) return plainDay(v);
   if (col === 'date_logged') return fmtDateTime(v);
   if (col === 'market_source') return sourceName(v);
-  if (col === 'additional_payments_due') return Array.isArray(v) ? v.map((p) => plainShort(p.date) + ' ' + dollars(p.amount)).join(', ') : '';
+  if (col === 'additional_payments_due') return Array.isArray(v) ? v.map((p) => plainShort(p.date, withYear) + ' ' + dollars(p.amount)).join(', ') : '';
   if (col === 'owner_names' || col === 'phone_numbers') return Array.isArray(v) ? v.join(', ') : '';
   if (CHOICES[col] && CHOICES[col][String(v)] !== undefined) return CHOICES[col][String(v)];
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
@@ -833,9 +838,12 @@ function editPage(d) {
       inputs.get(col).classList.toggle('changed', changed);
       errEls.get(col).textContent = errors[col] || '';
     }
-    diffBox.replaceChildren(...keys.map((k) => el('div', { class: 'dl-d' },
-      el('span', { text: labelOf(k) }),
-      el('span', {}, el('s', { text: show(k, deal[k]) || 'empty' }), ' ', el('b', { text: show(k, pending[k]) || 'empty' })))));
+    diffBox.replaceChildren(...keys.map((k) => {
+      const years = k === 'additional_payments_due' && scheduleYears(deal.deal_date, deal[k], pending[k]);
+      return el('div', { class: 'dl-d' },
+        el('span', { text: labelOf(k) }),
+        el('span', {}, el('s', { text: show(k, deal[k], years) || 'empty' }), ' ', el('b', { text: show(k, pending[k], years) || 'empty' })));
+    }));
     const stays = [['volume', 'volume'], ['commission_amount', 'commission']].filter(([c]) => !(c in pending)).map(([c, w]) => w + ' stays ' + (dollars(deal[c]) || 'as it is'));
     const route = imported ? '.' : ', or have the rep change the deal in the app, which works it out again.';
     say.textContent = !n ? '' : stays.length === 2
