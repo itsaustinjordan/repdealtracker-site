@@ -665,7 +665,12 @@ function paintPlan(P, u) {
   const used = fs.cap == null ? intFmt(num(fs.used)) + ' used' : intFmt(Math.min(num(fs.used), num(fs.cap))) + ' of ' + intFmt(fs.cap) + ' used';
   const change = el('button', { class: 'rp-link', type: 'button', onclick: () => toggle(P, 'free', () => freePanel(P, u, p)) }, 'Change');
   const freeRow = el('div', {}, el('span', { text: 'Free scans' }), el('b', {}, used, fs.override != null ? ' (set by you)' : '', change));
-  add(card, kind === 'trial' ? [el('div', { class: 'rp-mid', text: used }), el('div', { class: 'rp-cap' }, 'Free scans', fs.override != null ? ' (set by you)' : '', change)]
+  // The server's own figure for the rep (the app's count: scans, scans in progress, typed deals).
+  const split = fs.scans == null ? null : el('div', { class: 'rp-cap' },
+    el('b', { text: intFmt(num(fs.scans)) }), plural(num(fs.scans), ' scan', ' scans') + ' + ',
+    el('b', { text: intFmt(num(fs.typed_deals)) }), plural(num(fs.typed_deals), ' typed deal saved', ' typed deals saved'));
+  if (kind === 'trial') put(card, head3('Plan · Free scans', change));
+  add(card, kind === 'trial' ? [el('div', { class: 'rp-mid' }, used, fs.override != null ? ' (set by you)' : '', fs.left == null ? null : [' ', pill(num(fs.left) === 0 ? 'warn' : '', intFmt(num(fs.left)) + ' left')]), split]
     : el('div', { class: 'rp-mid', text: product }),
     rows.length || kind !== 'trial' ? el('div', { class: 'rp-kv' }, rows.map(([k, v]) => el('div', {}, el('span', { text: k }), el('b', { text: v }))), kind === 'trial' ? null : freeRow) : null,
     P.open.get('free') || null,
