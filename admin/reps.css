@@ -72,6 +72,11 @@
 .rp-sub { grid-area: sub; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 0 0 2px 48px; margin-top: -4px; }
 .rp-act { font-size: 13px; color: var(--text-2); }
 .rp-scans { display: none; }
+/* the app on the rep's last phone: "1.2.2 r25", a note when there is no number */
+.rp-app { font-size: 13px; line-height: 18px; color: var(--text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-app small { font-size: 12px; color: var(--text-3); }
+.rp-app small::before { content: ", "; }
+.rp-latest { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--success-tint); color: var(--success); font: 600 11px/16px var(--font); vertical-align: 1px; }
 .rp-deals { grid-area: deals; justify-self: end; text-align: right; min-height: 44px; padding-top: 4px; color: var(--text); font-size: 13px; line-height: 18px; white-space: nowrap; }
 .rp-dn { display: block; }
 .rp-deals b { display: block; font: 700 17px/21px var(--fig); font-variant-numeric: tabular-nums; }
@@ -239,9 +244,12 @@
 
 /* the list is a table from 1240: below that each rep keeps the phone's row */
 @media (min-width: 1240px) {
-  .rp-th, .rp-row { display: grid; grid-template-columns: minmax(0, 1fr) 190px 150px 90px 120px; grid-template-areas: none; column-gap: 16px; align-items: center; }
+  .rp-th, .rp-row { display: grid; grid-template-columns: minmax(0, 1fr) 170px 120px 150px 90px 110px; grid-template-areas: none; column-gap: 16px; align-items: center; }
   .rp-th { padding: 12px 0 8px; font: 600 12px/16px var(--font); color: var(--text-2); border-bottom: 1px solid var(--border); }
-  .rp-th span:nth-child(n+4), .rp-deals, .rp-scans { text-align: right; }
+  .rp-th span:nth-child(n+5), .rp-deals, .rp-scans { text-align: right; }
+  .rp-app { white-space: normal; }
+  .rp-app small { display: block; }
+  .rp-app small::before { content: none; }
   .rp-row { padding: 8px 0; }
   .rp-row:first-of-type { border-top: 0; }
   .rp-who, .rp-sub, .rp-deals { grid-area: auto; }

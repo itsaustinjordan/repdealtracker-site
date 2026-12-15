@@ -726,6 +726,23 @@ async function probe() {
 }
 
 // ---------------------------------------------------------------------------
+// A phone's app, the way every screen names it: "1.2.2 r25", the store
+// version and the update number admin-api adds from the update id. Without a
+// number, a short note says why. `ph` is a phone row (or a rep's `app`), null
+// when the rep's phone has never reported (updates before r22 do not).
+// `latest` is admin-api's latest_update_number. `key` groups and filters.
+// ---------------------------------------------------------------------------
+function appLabel(ph, latest) {
+  if (!ph) return { key: 'old', text: 'Too old to report', note: '', full: 'Too old to report', n: null, latest: false };
+  const v = ph.app_version || 'Unknown version';
+  const n = typeof ph.update_number === 'number' ? ph.update_number : null;
+  // a store build always reports an update id (its built-in code has one too); only a dev or test build has none
+  const note = n !== null ? '' : ph.is_embedded ? 'no update yet' : !ph.update_id ? 'test build' : 'update not listed';
+  const text = n !== null ? v + ' r' + n : v;
+  return { key: n !== null ? text : v + '|' + note, text, note, full: note ? text + ', ' + note : text, n, latest: n !== null && n === latest };
+}
+
+// ---------------------------------------------------------------------------
 // Namespace for views.js
 // ---------------------------------------------------------------------------
 window.DT = {
@@ -734,7 +751,7 @@ window.DT = {
   el, setMsg, tip, toast,
   intFmt, money, fmtCost, pctFmt, fmtBytes, fmtISODate, fmtDateTime, utcStr,
   relTime, relTimeEl, fmtDur, humanize, truncate, fmtVal, valueEq, num,
-  configToMap, normalizeConfig,
+  configToMap, normalizeConfig, appLabel,
   confirmModal, openLayer, openLightbox,
   buildTable, skeletonRows, emptyState,
   lineChart, zeroFillDays,

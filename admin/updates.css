@@ -24,6 +24,7 @@
 .up-tx { min-width: 0; }
 .up-t { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 15px; line-height: 21px; }
 .up-s { font-size: 13px; line-height: 19px; color: var(--text-2); }
+.up-day { font-weight: 400; color: var(--text-2); }
 .up-new { padding: 1px 9px; border-radius: 999px; font: 600 12px/20px var(--font); background: var(--accent-tint); color: var(--accent); transform: rotate(-2deg); }
 .up-go { grid-column: 2; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; font: 600 13px/18px var(--font); color: var(--accent); min-width: 0; }
 .up-go svg { flex: none; }

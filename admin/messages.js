@@ -6,7 +6,7 @@
 (() => {
 'use strict';
 const {
-  state, adminApi, el, intFmt, truncate, icon, etLong, initialsOf, nav, render, brandMark, ET, ensureUsers,
+  state, adminApi, el, intFmt, truncate, icon, etLong, initialsOf, nav, render, brandMark, ET, ensureUsers, appLabel,
 } = window.DT;
 const C = state.cache;
 
@@ -132,7 +132,10 @@ function audienceWords(a) {
   if (a.all === true) return 'Everyone';
   if (a.user_ids) return a.user_ids.length + ' chosen ' + plural(a.user_ids.length, 'rep', 'reps');
   const bits = [];
-  if (a.since_update_at) bits.push('Reps on the ' + etMonthDay(a.since_update_at) + ' update or later');
+  if (a.since_update_at) {
+    const o = updateOptions().find((x) => x.value === a.since_update_at);
+    bits.push('Reps on ' + (o && typeof o.key === 'number' ? 'r' + o.key : 'the ' + etMonthDay(a.since_update_at) + ' update') + ' or later');
+  }
   if (a.plans) bits.push((a.plans.map((p) => PLAN_WORD[p] || p)).join(', '));
   return bits.join(', ') || 'Nobody';
 }
@@ -558,23 +561,25 @@ function whoSection() {
   return section(3, 'Who gets it?', el('div', { class: 'm-choices' }, choices), U.count, U.mirror);
 }
 
-// One choice per Eastern day. An update published to both runtimes (the
-// 1.2.1 build and its 1.2.0 twin) is two updates minutes apart: the choice
-// takes the earlier, so "on that update or later" reaches both. Newest first.
+// One choice per update number ("r25, Dec 15"); a phone with no number, by its
+// Eastern day as before. An update published to several runtimes is updates
+// minutes apart: the choice takes the earliest, so "on that update or later"
+// reaches all of them. Newest first.
+const optionKey = (u) => appLabel(u, null).n ?? etMonthDay(u.update_created_at);
+const optionLabel = (u) => { const n = appLabel(u, null).n; return n !== null ? 'r' + n + ', ' + etMonthDay(u.update_created_at) : etMonthDay(u.update_created_at) + ' update'; };
 function updateOptions() {
   if (M.phones.s !== 'ok') return [];
-  const byDay = new Map();
+  const byLabel = new Map();
   for (const u of M.phones.v) {
     if (!u.update_created_at) continue;
-    const label = etMonthDay(u.update_created_at) + ' update';
-    const had = byDay.get(label);
-    if (!had || u.update_created_at < had) byDay.set(label, u.update_created_at);
+    const key = optionKey(u);
+    const had = byLabel.get(key);
+    if (!had || u.update_created_at < had.value) byLabel.set(key, { key, value: u.update_created_at, label: optionLabel(u) });
   }
-  return [...byDay].map(([label, value]) => ({ value, label }))
-    .sort((a, b) => (a.value < b.value ? 1 : a.value > b.value ? -1 : 0));
+  return [...byLabel.values()].sort((a, b) => (a.value < b.value ? 1 : a.value > b.value ? -1 : 0));
 }
-// The choice that covers this update (its day's earliest).
-const optionFor = (createdAt) => (updateOptions().find((o) => o.label === etMonthDay(createdAt) + ' update') || {}).value || createdAt;
+// The choice that covers this phone's update (its number's, or its day's, earliest).
+const optionFor = (u) => (updateOptions().find((o) => o.key === optionKey(u)) || {}).value || u.update_created_at;
 
 function repPicker() {
   const box = el('div', { class: 'm-picker' });
@@ -1311,7 +1316,7 @@ window.DT.screens.messages = {
         // the update is picked as soon as the phones have said when it was made
         const u = M.phones.s === 'ok' ? M.phones.v.find((x) => x.update_id === upd && x.update_created_at) : null;
         const fresh = u && !F.since;
-        if (fresh) F.since = optionFor(u.update_created_at);
+        if (fresh) F.since = optionFor(u);
         const page = composePage(null);
         if (fresh) refreshAudience();
         return page;

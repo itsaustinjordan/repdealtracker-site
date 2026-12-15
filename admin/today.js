@@ -6,7 +6,7 @@
 'use strict';
 const {
   state, adminApi, el, intFmt, truncate,
-  icon, etLong, dollars, ET, loadLive, liveLines, initialsOf, nav, render,
+  icon, etLong, dollars, ET, loadLive, liveLines, initialsOf, nav, render, appLabel,
 } = window.DT;
 const C = state.cache;
 
@@ -132,7 +132,7 @@ function loadToday(force) {
   fill(T, 'series', async () => (await adminApi('daily_series', { days: 60 })).days);
   fill(T, 'problems', async () => (await adminApi('problems', { days: 'today' })).problems);
   fill(T, 'recent', async () => (await adminApi('problems', { days: 30 })).problems);
-  fill(T, 'phones', async () => (await adminApi('phones_by_update')).updates);
+  fill(T, 'phones', async () => { const r = await adminApi('phones_by_update'); C.latestUpdate = r.latest_update_number; return r.updates; });
   fill(T, 'active', async () => (await adminApi('reps_active', { days: 7 })).reps);
   fill(T, 'lapsed', async () => (await adminApi('lapsed_recent', { days: 7 })).lapsed);
   fill(T, 'admins', async () => new Set((await adminApi('list_admins')).admins.map((a) => a.user_id)));
@@ -455,19 +455,20 @@ function phonesCard(T) {
   if (T.phones.s === 'err') { card.append(cardFailed()); return card; }
   const total = T.phones.v.reduce((n, u) => n + u.phones, 0);
   if (!total) { card.append(el('p', { class: 't-state', text: 'No phone has reported in yet. They start with the next app update.' })); return card; }
-  const byDay = new Map();
+  // by update number, newest first; phones with no number last, as one
+  const byNumber = new Map();
   for (const u of T.phones.v) {
-    const key = u.update_created_at ? etDay(u.update_created_at) : '';
-    byDay.set(key, (byDay.get(key) || 0) + u.phones);
+    const n = appLabel(u, C.latestUpdate).n ?? -1;
+    byNumber.set(n, (byNumber.get(n) || 0) + u.phones);
   }
-  const groups = [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-  const lead = groups[0][0] ? groups[0] : null;
+  const groups = [...byNumber.entries()].sort((a, b) => b[0] - a[0]);
+  const lead = C.latestUpdate != null && groups[0][0] === C.latestUpdate ? groups[0] : null;
   const shades = ['k-a', 'k-b', 'k-c', 'k-d'];
   const segs = groups.slice(0, 3).map(([, n]) => n);
   const rest = total - segs.reduce((n, v) => n + v, 0);
   if (rest > 0) segs.push(rest);
   card.append(el('div', { class: 't-mid' }, lead ? intFmt(lead[1]) : '0', el('small', { text: 'of ' + intFmt(total) })));
-  card.append(el('div', { class: 't-cap', text: lead ? 'are on the ' + etMonthDay(lead[0] + 'T12:00:00Z') + ' update, the latest' : 'are on an update' }));
+  card.append(el('div', { class: 't-cap', text: lead ? 'are on r' + lead[0] + ', the latest' : 'are on the latest update' }));
   card.append(el('div', { class: 't-stack' }, segs.map((n, i) => el('i', { class: shades[i], style: 'flex:' + n }))));
   card.append(route('updates', { class: 't-more' }, 'Updates', chevron()));
   return card;

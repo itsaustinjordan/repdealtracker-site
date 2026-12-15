@@ -8,7 +8,7 @@
 'use strict';
 const {
   state, adminApi, el, intFmt, money, icon, initialsOf, ET, humanize,
-  downloadBlob, toCSV, configToMap,
+  downloadBlob, toCSV, configToMap, appLabel,
 } = window.DT;
 const C = state.cache;
 
@@ -141,6 +141,9 @@ const SORTS = {
   plan: { label: 'Plan', dir: 'asc', get: (u) => (kindOf(u) in PLAN_ORDER ? PLAN_ORDER[kindOf(u)] : 9) },
 };
 const matchesFilter = (u, f) => f === 'all' || (f === 'admin' ? !!u.is_admin : f === 'billing' ? hasBilling(u) : kindOf(u) === f);
+// The app filter: 'all', 'behind' (not on the latest update) or one label's key.
+const repApp = (u) => appLabel(u.app || null, C.latestUpdate);
+const matchesApp = (u, f) => f === 'all' || (f === 'behind' ? !repApp(u).latest : repApp(u).key === f);
 
 let L = null; // the list, built once and painted in place
 let rosterAt = 0;
@@ -148,7 +151,7 @@ let rosterAt = 0;
 function loadRoster() {
   rosterAt = Date.now();
   C.usersErr = '';
-  return adminApi('list_users').then((r) => { C.users = (r && r.users) || []; }, (e) => {
+  return adminApi('list_users').then((r) => { C.users = (r && r.users) || []; C.latestUpdate = r ? r.latest_update_number : null; }, (e) => {
     if (!e.handled) C.usersErr = e.message || 'Could not load';
   }).then(paintList);
 }
@@ -159,8 +162,10 @@ function buildList() {
   input.addEventListener('input', () => { C.usersQuery = input.value; paintList(); });
   const sort = el('select', { 'aria-label': 'Sort' }, Object.entries(SORTS).map(([k, s]) => el('option', { value: k, text: s.label })));
   sort.addEventListener('change', () => { C.usersSort = { key: sort.value, dir: SORTS[sort.value].dir }; paintList(); });
+  const app = el('select', { 'aria-label': 'App version' });
+  app.addEventListener('change', () => { C.usersApp = app.value; paintList(); });
   L = {
-    input, sort, chips: new Map(), billingChip: false,
+    input, sort, app, chips: new Map(), billingChip: false,
     lead: el('p', { class: 'rp-lead' }),
     chipRow: el('div', { class: 'rp-chips', role: 'group', 'aria-label': 'Filter by plan' }),
     count: el('p', { class: 'rp-count', role: 'status' }),
@@ -172,7 +177,7 @@ function buildList() {
     el('div', { class: 'rp-tools' },
       el('label', { class: 'rp-find' }, icon('search'), input),
       L.chipRow),
-    el('div', { class: 'rp-bar' }, L.count, el('label', { class: 'rp-sort' }, 'Sort', sort)),
+    el('div', { class: 'rp-bar' }, L.count, el('label', { class: 'rp-sort' }, 'App', app), el('label', { class: 'rp-sort' }, 'Sort', sort)),
     L.list);
 }
 
@@ -192,6 +197,24 @@ function syncChips(users) {
   for (const [id, chip] of L.chips) { chip.classList.toggle('on', id === on); chip.setAttribute('aria-pressed', String(id === on)); }
 }
 
+// The app filter's choices: any, not on the latest, then each version on a phone, newest first, with how many reps.
+function syncApps(users) {
+  const seen = new Map();
+  for (const u of users) {
+    const a = repApp(u);
+    const had = seen.get(a.key);
+    seen.set(a.key, had ? Object.assign(had, { reps: had.reps + 1 }) : Object.assign(a, { reps: 1 }));
+  }
+  const rank = (a) => (a.n !== null ? 3e6 + a.n : a.key === 'old' ? 0 : 1e6);
+  const found = [...seen.values()].sort((a, b) => rank(b) - rank(a) || b.text.localeCompare(a.text));
+  const opts = [['all', 'Any'], ['behind', 'Not on the latest']]
+    .concat(found.map((a) => [a.key, a.full + (a.latest ? ' (latest)' : '') + ', ' + count(a.reps, 'rep', 'reps')]));
+  const on = opts.some(([k]) => k === C.usersApp) ? C.usersApp : 'all';
+  put(L.app, opts.map(([k, t]) => el('option', { value: k, text: t })));
+  L.app.value = on;
+  return on === 'all' ? null : opts.find(([k]) => k === on)[1].replace(/, \d+ reps?$/, '');
+}
+
 // "24 reps. 14 paying, 5 on free scans and 3 lapsed." Each number sets that filter.
 function leadOf(users) {
   const n = (k) => users.filter((u) => kindOf(u) === k).length;
@@ -209,6 +232,7 @@ function repRow(u) {
   const name = nameOf(u);
   const act = lastActive(u);
   const line = [name ? u.email : '', deptLabel(u.department)].filter(Boolean).join(' · ');
+  const app = repApp(u);
   return el('div', { class: 'rp-row' },
     el('a', { class: 'rp-who', href: '#/user/' + u.user_id },
       el('span', { class: 'rp-av', text: initialsOf(labelOf(u)) }),
@@ -222,6 +246,9 @@ function repRow(u) {
       // the phone row says "Seen"; the table's column already does, so it drops the word
       el('span', { class: 'rp-act' }, act ? [el('span', { class: 'rp-seen', text: 'Seen ' }), el('span', { class: 'rp-when', text: seenWords(act) })]
         : ['Not ', el('span', { class: 'rp-seen', text: 'seen ' }), 'yet']),
+      el('span', { class: 'rp-app' + (app.n === null ? ' none' : '') }, app.text,
+        app.note ? el('small', { text: app.note }) : null,
+        app.latest ? el('span', { class: 'rp-latest', text: 'Latest' }) : null),
       el('span', { class: 'rp-scans', text: intFmt(num(u.scans_30d)) })),
     el('a', { class: 'rp-deals', href: '#/user/' + u.user_id + '/deals' },
       el('span', { class: 'rp-dn' }, b(intFmt(num(u.deal_count))), el('span', { text: plural(num(u.deal_count), 'deal', 'deals') })),
@@ -242,6 +269,7 @@ function paintList() {
     return;
   }
   syncChips(users);
+  const appFilter = syncApps(users);
   put(L.lead, ...leadOf(users));
   const sortKey = SORTS[C.usersSort && C.usersSort.key] ? C.usersSort.key : 'created_at';
   L.sort.value = sortKey;
@@ -249,7 +277,7 @@ function paintList() {
   const mul = s.dir === 'asc' ? 1 : -1;
   const words = wordsOf(C.usersQuery || '');
   const filter = L.chips.has(C.usersPlan) ? C.usersPlan : 'all';
-  const list = users.filter((u) => matchesFilter(u, filter)
+  const list = users.filter((u) => matchesFilter(u, filter) && matchesApp(u, L.app.value)
     && (!words.length || hasWords([u.first_name, u.last_name, u.email, deptLabel(u.department)].filter(Boolean).join(' '), words)))
     .sort((a, c) => {
       const av = s.get(a); const cv = s.get(c);
@@ -258,16 +286,16 @@ function paintList() {
     });
   const label = (FILTERS.find((f) => f[0] === filter) || ['', 'Billing issue'])[1];
   L.count.textContent = (list.length === users.length ? count(users.length, 'rep', 'reps') : intFmt(list.length) + ' of ' + count(users.length, 'rep', 'reps'))
-    + (words.length ? ' match “' + C.usersQuery.trim() + '”' : '') + (filter !== 'all' ? ' · ' + label : '');
+    + (words.length ? ' match “' + C.usersQuery.trim() + '”' : '') + (filter !== 'all' ? ' · ' + label : '') + (appFilter ? ' · ' + appFilter : '');
   if (!list.length) {
     put(L.list, el('div', { class: 'rp-empty' },
-      el('strong', { text: words.length ? 'No reps match' : FILTER_EMPTY[filter] || 'No reps yet' }),
+      el('strong', { text: words.length ? 'No reps match' : appFilter ? 'No reps on that app' : FILTER_EMPTY[filter] || 'No reps yet' }),
       el('span', { text: words.length ? 'Nobody’s name or email has all of those words.' : 'Nobody matches this filter right now.' })));
     return;
   }
   put(L.list, 
     el('div', { class: 'rp-th' }, el('span', { text: 'Rep' }), el('span', { text: 'Plan' }), el('span', { text: 'Last seen' }),
-      el('span', { text: 'Scans, 30 days' }), el('span', { text: 'Deals' })),
+      el('span', { text: 'App' }), el('span', { text: 'Scans, 30 days' }), el('span', { text: 'Deals' })),
     ...list.map(repRow));
 }
 
@@ -374,7 +402,7 @@ const LOADERS = {
   detail: (P) => adminApi('user_detail', { user_id: P.id }),
   plan: (P) => adminApi('get_user_detail', { user_id: P.id }),
   story: (P) => adminApi('rep_story', { user_id: P.id }).then((r) => r.story),
-  updates: () => adminApi('phones_by_update').then((r) => r.updates),
+  updates: () => adminApi('phones_by_update').then((r) => { C.latestUpdate = r.latest_update_number; return r.updates; }),
   active: () => adminApi('reps_active', { days: 7 }).then((r) => r.reps),
   lapsed: () => adminApi('lapsed_recent', { days: 7 }).then((r) => r.lapsed),
   actions: (P) => adminApi('list_admin_actions', { target_user_id: P.id, limit: 500 }).then((r) => r.actions),
@@ -457,10 +485,6 @@ function subscribedAt(P) {
   return ev || (ent && (ent.original_purchase_at || ent.purchased_at)) || null;
 }
 
-function latestUpdate(P) {
-  return P.updates.s === 'ok' ? P.updates.v.filter((x) => x.update_created_at && x.phones > 0).map((x) => x.update_created_at).sort().pop() || null : null;
-}
-
 // "Maya signed up 5 weeks ago, subscribed 2 days later and has 148 deals."
 function leadParts(P, u) {
   const who = firstOf(u) || 'This rep';
@@ -486,10 +510,9 @@ function leadParts(P, u) {
 function updatePill(P) {
   if (P.story.s !== 'ok') return null;
   const mine = (P.story.v.phones || [])[0];
-  if (!mine) return null;
-  if (mine.is_embedded || !mine.update_created_at) return pill('', 'On the built-in version');
-  const latest = latestUpdate(P);
-  return pill('', latest && etDay(latest) === etDay(mine.update_created_at) ? 'On the latest update' : 'On the ' + dayShort(mine.update_created_at) + ' update');
+  if (!mine || P.updates.s !== 'ok') return null;
+  const a = appLabel(mine, C.latestUpdate);
+  return pill('', 'On ' + a.text + (a.latest ? ', the latest' : a.note ? ', ' + a.note : ''));
 }
 
 // ---- building the page -------------------------------------------------------
@@ -691,19 +714,19 @@ function paintPhones(P) {
   put(card, head3('Phones', phones ? el('span', { text: String(phones.length) }) : null));
   if (P.story.s === 'loading') { add(card, cardWait()); return; }
   if (P.story.s === 'err') { add(card, cardFailed(P, 'story')); return; }
-  if (!phones.length) { add(card, el('p', { class: 'rp-state', text: 'No phone has reported in yet.' })); return; }
-  const latest = latestUpdate(P);
+  if (!phones.length) { add(card, el('p', { class: 'rp-state', text: 'No phone has reported in yet. Phones on updates before r22 do not report.' })); return; }
   const today = todayKey();
   add(card, ...phones.map((ph) => {
     const used = daysBack(ph.last_seen_at, today) <= 0 ? 'used today' : 'last used ' + dayShort(ph.last_seen_at);
-    const upd = ph.is_embedded || !ph.update_created_at ? 'Built-in version, no update yet'
-      : dayShort(ph.update_created_at) + ' update' + (latest && etDay(latest) === etDay(ph.update_created_at) ? ', the latest' : '');
+    const a = appLabel(ph, P.updates.s === 'ok' ? C.latestUpdate : null);
+    const upd = a.text + (a.latest ? ', the latest' : a.note ? ', ' + a.note : '')
+      + (a.n !== null && ph.update_created_at ? '. Update from ' + dayShort(ph.update_created_at) : '');
     const notes = ph.push_on ? ['on', 'bell', 'Notifications on'] : ph.push_status === 'denied' ? ['off', 'bellOff', 'Notifications off'] : ['off', 'bellOff', 'Notifications not set up'];
     return el('div', { class: 'rp-phone' },
       el('span', { class: 'rp-phic' }, icon('updates')),
       el('div', { class: 'tx' },
         el('div', { class: 't', text: 'Phone, ' + used }),
-        el('div', { class: 's', text: upd + (ph.app_version ? '. App ' + ph.app_version : '') }),
+        el('div', { class: 's', text: upd }),
         el('div', { class: 's ' + notes[0] }, mark(notes[1]), notes[2])));
   }));
 }

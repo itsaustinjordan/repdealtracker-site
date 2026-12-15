@@ -3,7 +3,7 @@
    failed state. Registers in DT.screens (core.js). Loaded after shell.js. */
 (() => {
 'use strict';
-const { state, adminApi, el, intFmt, icon, ET } = window.DT;
+const { state, adminApi, el, intFmt, icon, ET, appLabel } = window.DT;
 
 const plural = (n, one, many) => (n === 1 ? one : many);
 const monthDay = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: ET, month: 'short', day: 'numeric' });
@@ -26,7 +26,9 @@ async function load() {
   const p = (R = { s: 'loading', v: null });
   paint();
   try {
-    p.v = (await adminApi('phones_by_update')).updates || [];
+    const r = await adminApi('phones_by_update');
+    p.v = r.updates || [];
+    p.latest = r.latest_update_number;
     p.s = 'ok';
   } catch (e) {
     if (e.handled) return;
@@ -35,23 +37,25 @@ async function load() {
   if (R === p) paint();
 }
 
-// One row for each update, the way the message form names it: the day it was made. An update made for
-// two app versions is one row that says who is on which. A phone whose update is not known is one row per app version.
-function groups(rows) {
+// One row for each update, by its number ("r25"), the day it was made beside it. An update made for several
+// app versions is one row that says who is on which. A phone with no number is one row per app version and reason.
+function groups(rows, latest) {
   const by = new Map();
   for (const u of rows) {
-    const key = u.update_created_at || 'unknown:' + (u.app_version || '');
-    const g = by.get(key) || { at: u.update_created_at, id: u.update_id, name: u.update_created_at ? monthDay(u.update_created_at) + ' update' : 'App ' + (u.app_version || '') + ', update not known',
+    const a = appLabel(u, latest);
+    const key = a.n !== null ? 'r' + a.n : a.key;
+    const g = by.get(key) || { n: a.n, latest: a.latest, at: null, id: null, name: a.n !== null ? 'r' + a.n : a.full,
       phones: 0, reps: 0, push: 0, seen: null, apps: new Map() };
+    if (u.update_created_at && (!g.at || u.update_created_at < g.at)) { g.at = u.update_created_at; g.id = u.update_id; }
     g.phones += u.phones;
     g.reps += u.reps; // one rep with phones on two app versions of one update counts in each
     g.push += u.push_on;
     if (u.last_seen_at && (!g.seen || u.last_seen_at > g.seen)) g.seen = u.last_seen_at;
     if (u.app_version) g.apps.set(u.app_version, (g.apps.get(u.app_version) || 0) + u.phones);
-    if (!g.id) g.id = u.update_id;
     by.set(key, g);
   }
-  return [...by.values()].sort((a, b) => (b.at || '').localeCompare(a.at || ''));
+  // numbered updates first, newest first; then the rest, newest first
+  return [...by.values()].sort((a, b) => (b.n ?? -1) - (a.n ?? -1) || (b.at || '').localeCompare(a.at || ''));
 }
 
 // ---------------------------------------------------------------------------
@@ -60,18 +64,18 @@ function groups(rows) {
 const skeleton = (w) => el('span', { class: 'skeleton up-sk', style: w ? 'width:' + w + 'px' : null });
 const retry = () => el('button', { class: 'up-retry', type: 'button', onclick: load }, 'Try again');
 
-function body(rows) {
-  const list = groups(rows);
+function body(rows, latest) {
+  const list = groups(rows, latest);
   const total = list.reduce((n, g) => n + g.phones, 0);
   if (!total) {
     return [el('section', { class: 'up-card' }, el('p', { class: 'up-state', text: 'No phone has reported in yet. They start with the next app update.' }))];
   }
-  const newest = list.find((g) => g.at) || null;
+  const newest = list.find((g) => g.latest) || null;
   const behind = newest ? total - newest.phones : 0;
   const lead = el('p', { class: 'up-lead' }, newest
-    ? intFmt(newest.phones) + ' of ' + intFmt(total) + ' ' + plural(total, 'phone is', 'phones are') + ' on the ' + newest.name + ', the newest. '
+    ? intFmt(newest.phones) + ' of ' + intFmt(total) + ' ' + plural(total, 'phone is', 'phones are') + ' on ' + newest.name + ', the newest update. '
       + (behind === 0 ? 'Everyone has moved.' : intFmt(behind) + ' ' + plural(behind, 'phone has', 'phones have') + ' not moved yet.')
-    : intFmt(total) + ' ' + plural(total, 'phone has', 'phones have') + ' reported in. None is on a known update yet.');
+    : intFmt(total) + ' ' + plural(total, 'phone has', 'phones have') + ' reported in. None is on ' + (latest ? 'r' + latest + ', the newest update,' : 'the newest update') + ' yet.');
   const shades = ['k-a', 'k-b', 'k-c', 'k-d'];
   const shade = (i) => shades[Math.min(i, 3)];
   const split = el('div', { class: 'up-split', role: 'img', 'aria-label': 'Phones by update' },
@@ -82,7 +86,8 @@ function body(rows) {
     return el('div', { class: 'up-row' },
       el('i', { class: 'up-key ' + shade(i) }),
       el('div', { class: 'up-tx' },
-        el('div', { class: 'up-t' }, g.name, g === newest ? el('span', { class: 'up-new', text: 'Newest' }) : null),
+        el('div', { class: 'up-t' }, g.name, g.n !== null && g.at ? el('span', { class: 'up-day', text: monthDay(g.at) }) : null,
+          g === newest ? el('span', { class: 'up-new', text: 'Newest' }) : null),
         el('div', { class: 'up-s', text: intFmt(g.phones) + ' ' + plural(g.phones, 'phone', 'phones') + (apps ? ', ' + apps : '') + '. ' + intFmt(g.reps) + ' ' + plural(g.reps, 'rep', 'reps')
           + ', ' + intFmt(g.push) + ' with notifications on' + (g.seen ? '. Last seen ' + ago(g.seen) : '') + '.' })),
       g.at && g.id ? el('a', { class: 'up-go', href: '#/messages/new/update/' + encodeURIComponent(g.id) }, 'Message reps on this update or later', icon('right', true)) : null);
@@ -103,7 +108,7 @@ function viewUpdates() {
   page = el('div', { class: 'up-page' }, el('div', { class: 'up-head' }, el('h1', { text: 'Updates' })));
   if (R.s === 'loading') page.append(el('p', { class: 'up-lead' }, skeleton(260)), el('section', { class: 'up-card' }, skeleton(), el('br'), skeleton(200)));
   else if (R.s === 'err') page.append(el('section', { class: 'up-card' }, el('p', { class: 'up-state' }, 'Could not load the updates. ', retry())));
-  else page.append(...body(R.v));
+  else page.append(...body(R.v, R.latest));
   return page;
 }
 
