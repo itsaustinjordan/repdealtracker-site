@@ -191,17 +191,17 @@ function storageTab() {
     el('div', { class: 'progress' + (used >= 0.8 ? ' warn' : '') }, el('span', { style: 'width:' + Math.min(100, used * 100).toFixed(2) + '%' })),
     el('p', { class: 'tw-s', text: (used * 100).toFixed(1) + '% of the 1 GB storage allowance' })));
 
+  const nameById = new Map((C.users || []).map((u) => [u.user_id, repName(u)]));
   const perUser = card('Per rep', el('p', { class: 'tw-s', text: 'Each rep’s share of the stored photos, against the same 1 GB allowance.' }));
   for (const u of (s.per_user || [])) {
     perUser.append(el('div', { class: 'user-bar-row' },
-      el('span', { text: u.email || u.user_id, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }),
+      el('span', { text: nameById.get(u.user_id) || u.email || u.user_id, style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }),
       el('div', { class: 'progress' }, el('span', { style: 'width:' + Math.min(100, (u.total_bytes / GB) * 100).toFixed(2) + '%' })),
       el('span', { class: 'tw-s', text: fmtBytes(u.total_bytes) + ', ' + intFmt(u.object_count) + (u.object_count === 1 ? ' photo' : ' photos') })));
   }
   if (!(s.per_user || []).length) perUser.append(emptyState('No photos stored', 'Nothing has been uploaded yet.'));
   parts.push(perUser);
 
-  const nameById = new Map((C.users || []).map((u) => [u.user_id, repName(u)]));
   const orphans = s.orphans || [];
   const selected = s._selected || (s._selected = new Set());
   const slot = el('div', { class: 'tw-slot' });

@@ -91,6 +91,8 @@ const stamp = (iso) => (daysBack(iso, todayKey()) <= 1 ? whenWord(iso, todayKey(
 const nameOf = (u) => [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ');
 const firstOf = (u) => (typeof u.first_name === 'string' && u.first_name.trim()) || nameOf(u) || '';
 const labelOf = (u) => nameOf(u) || u.email || 'No name';
+// Who made a change: the admin's name from the roster, else their email.
+const adminLabel = (a) => nameOf((C.users || []).find((x) => x.user_id === a.admin_user_id) || {}) || a.admin_email || 'an admin';
 const poss = (name) => name + '’s';
 const kindOf = (u) => (u && u.plan_summary && u.plan_summary.kind) || null;
 const hasBilling = (u) => /billing issue/i.test((u && u.plan_summary && u.plan_summary.label) || '');
@@ -871,7 +873,7 @@ function feedEvents(P, u) {
       out.push({
         at: a.created_at, kinds: PLAN_ACTIONS.has(a.action) ? ['plan', 'change'] : ['change'], tone: 'you',
         title: make ? make(a.params || {}, who) : 'Changed a setting.',
-        sub: 'By ' + (a.admin_email && a.admin_email === state.sessionEmail ? 'you' : a.admin_email || 'an admin'),
+        sub: 'By ' + (a.admin_email && a.admin_email === state.sessionEmail ? 'you' : adminLabel(a)),
       });
     }
   }
@@ -1278,7 +1280,7 @@ function blockPanel(P, u) {
   const who = firstOf(u) || 'this rep';
   const blocking = !u.banned;
   return outPanel(P, 'block', {
-    ask: blocking ? 'Block ' + (u.email || 'this account') + '?' : 'Let ' + (u.email || 'this account') + ' back in?',
+    ask: blocking ? 'Block ' + (nameOf(u) || u.email || 'this account') + '?' : 'Let ' + (nameOf(u) || u.email || 'this account') + ' back in?',
     confirm: blocking ? 'Block this account' : 'Let this account back in', danger: blocking,
     will: () => (blocking
       ? ['Sign-in stops for ' + who + '. The data stays as it is.', 'A session already open can last up to about an hour.']
@@ -1296,7 +1298,7 @@ function blockPanel(P, u) {
 function deletePanel(P, u) {
   const typed = el('input', { type: 'email', autocomplete: 'off', spellcheck: 'false' });
   return outPanel(P, 'delete', {
-    ask: 'Delete ' + (u.email || 'this account') + '?', confirm: 'Delete the account for good', danger: true,
+    ask: 'Delete ' + (nameOf(u) || u.email || 'this account') + '?', confirm: 'Delete the account for good', danger: true,
     fields: [field('Type the email exactly to confirm', typed)],
     valid: () => typed.value === u.email,
     will: () => ['Permanently deletes the account, all ' + intFmt(num(u.deal_count)) + ' deals, scanned images, settings and the history.', 'It cannot be undone.'],
