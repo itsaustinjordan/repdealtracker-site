@@ -197,7 +197,8 @@ textarea.m-input[rows="1"] { min-height: 44px; }
 .m-marks.big i { width: 20px; height: 27px; border-radius: 5px; }
 .m-marks .lit, .m-legend .lit { background: #fff; box-shadow: 0 0 10px rgba(134, 164, 255, .6); }
 .m-marks .dim, .m-legend .dim { background: rgba(255, 255, 255, .3); }
-.m-marks .out, .m-legend .out { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .32) inset; }
+/* settings.css has its own .out, a padded box: none of it belongs on a mark. */
+.m-marks .out, .m-legend .out { border: 0; padding: 0; background: none; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .32) inset; }
 .m-legend { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 13px; line-height: 18px; color: var(--on-ink-2); }
 .m-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .m-legend i { width: 10px; height: 13px; border-radius: 3px; flex: none; box-shadow: none; }

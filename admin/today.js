@@ -495,11 +495,12 @@ function lastMessageCard(T) {
     const to = 'messages/' + m.id;
     const noSend = Math.max(0, last.reps - sent);
     const line = (n, text) => (n > 0 ? route(to, { class: 't-lockline' }, el('b', { text: intFmt(n) }), ' ' + text) : null);
-    card.append(el('div', { class: 't-mid' }, lockOnly ? route(to, {}, intFmt(seen)) : intFmt(seen), el('small', { text: 'of ' + intFmt(of) + (lockOnly ? ' sent' : '') })),
+    // append() prints a null as the word, so the lines that do not apply are left out.
+    card.append(...[el('div', { class: 't-mid' }, lockOnly ? route(to, {}, intFmt(seen)) : intFmt(seen), el('small', { text: 'of ' + intFmt(of) + (lockOnly ? ' sent' : '') })),
       el('div', { class: 't-cap', text: (lockOnly ? 'opened “' : 'have seen “') + truncate(m.title || m.body, 40) + '”' }),
       el('div', { class: 't-prog' }, el('i', { style: 'width:' + (of > 0 ? Math.min(100, seen / of * 100) : 0) + '%' })),
       lockOnly ? line(sent - opened, 'sent without an open') : null,
-      lockOnly ? line(noSend, 'with no recorded send') : null);
+      lockOnly ? line(noSend, 'with no recorded send') : null].filter(Boolean));
   }
   card.append(route('messages', { class: 't-more' }, 'Write a message', chevron()));
   return card;
