@@ -299,3 +299,6 @@ textarea.m-input[rows="1"] { min-height: 44px; }
 .m-choice .m-hit .m-av { display: inline-grid; width: 32px; height: 32px; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); font: 600 12px/1 var(--font); }
 .m-choice .m-hit-t { color: var(--text); font-size: 14px; line-height: 18px; font-weight: 600; }
 .m-choice .m-hit-t small { color: var(--text-2); font-size: 12.5px; line-height: 17px; font-weight: 400; }
+
+/* the demo account under the reps on a message's results: in none of the figures */
+.m-demo { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 4px; }

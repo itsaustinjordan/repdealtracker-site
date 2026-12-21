@@ -1,33 +1,32 @@
-/* Deal Tracker Admin v3, Tools: the data checks, storage, table sizes, Import
-   and the full log of an admin's changes. Registers 'tools' and 'log' in
-   DT.screens (core.js); Import is import.js. Every read has its own loading and
+/* Deal Tracker Admin v3, Tools: the data checks, storage, table sizes and
+   Import. Registers 'tools' in DT.screens (core.js); Import is import.js, both
+   logs are activity.js. Every read has its own loading and
    failed state; a change opens out in place (DT.openOut, settings.js), asks once
    and says what happened. Loaded after settings.js. */
 (() => {
 'use strict';
 const {
   state, adminApi, el, intFmt, money, fmtBytes, fmtISODate, relTimeEl, humanize,
-  nav, render, openLightbox, buildTable, skeletonRows, emptyState, ensureUsers, openOut,
+  nav, render, openLightbox, buildTable, skeletonRows, emptyState, ensureUsers, rosterNames, openOut,
 } = window.DT;
 const C = state.cache;
 
-const TABS = [['integrity', 'Data checks'], ['storage', 'Storage'], ['data', 'Table sizes'], ['import', 'Import'], ['log', 'Log']];
+const TABS = [['integrity', 'Data checks'], ['storage', 'Storage'], ['data', 'Table sizes'], ['import', 'Import']];
 const ABOUT = {
   integrity: 'Read-only checks over every deal in the database, from the app’s business rules. Nothing is changed. Each finding is something to look at, and some, like the chargeback list, are expected data and not errors.',
   storage: 'What the stored scan photos add up to, rep by rep, and which photos no longer belong to any deal. Those are usually scans whose batch was never confirmed. The bar is the 1 GB storage allowance.',
   data: 'Database table sizes, and pruning for the audit history. Scan history is the billing record and is never pruned.',
   import: 'Bring a rep’s Westgate history into their book. A runner does the work. You answer its questions and approve before anything is written.',
-  log: 'Every change an admin has made through this panel, newest first. Each deal’s own history holds the values.',
 };
 const GB = 1024 * 1024 * 1024;
 const notes = {}; // the line a finished change leaves above its card: { storage, prune }
 
-// Draws again while Tools or the log (or a deal opened over them) is on screen.
+// Draws again while Tools (or a deal opened over them) is on screen.
 function rerender() {
   if (state.view !== 'panel') return;
   const r = state.route;
   const active = r.name === 'deal' ? (state.baseRoute ? state.baseRoute.name : '') : r.name;
-  if (active === 'tools' || active === 'log' || r.name === 'deal') render();
+  if (active === 'tools' || r.name === 'deal') render();
 }
 
 // A failure in the panel's own words: the network line as it is, never the server's text.
@@ -47,26 +46,6 @@ async function loadTables(force) {
   } catch (e) {
     if (e.handled) return;
     C.tablesErr = plain(e, 'Could not load the table sizes.');
-  }
-  rerender();
-}
-
-async function loadLog(more) {
-  C.logErr = '';
-  const prev = more && C.log ? C.log : null;
-  if (!more) { C.log = null; rerender(); }
-  const params = { limit: 100 };
-  if (prev && prev.nextBefore) params.before = prev.nextBefore;
-  try {
-    const resp = await adminApi('list_admin_actions', params);
-    const rows = (resp && resp.actions) || [];
-    // the names of reps and the titles of messages, so each change reads as a sentence; if either fails the sentence says "a rep" or "a message"
-    await ensureUsers().catch(() => {});
-    const titles = prev ? prev.titles : await adminApi('messages_list').then((r) => new Map((r.messages || []).map((m) => [String(m.id), m.title])), () => new Map());
-    C.log = { rows: prev ? prev.rows.concat(rows) : rows, titles, nextBefore: (resp && resp.next_before) || null };
-  } catch (e) {
-    if (e.handled) return;
-    C.logErr = plain(e, 'Could not load the log.');
   }
   rerender();
 }
@@ -104,7 +83,6 @@ async function runStorage() {
 // ---------------------------------------------------------------------------
 const TAGS = { error: ['Fix', 'bad'], warn: ['Look at', 'warn'] };
 const tag = (sev) => { const [word, tone] = TAGS[sev] || ['For reference', 'gray']; return el('span', { class: 'tw-tag ' + tone, text: word }); };
-const repName = (u) => [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ') || u.email || u.user_id;
 const retryBtn = (text, work) => el('button', { class: 'tw-retry', type: 'button', onclick: work }, text);
 const failedCard = (line, work) => el('section', { class: 'tw-card' }, el('p', { class: 'tw-state' }, line + ' ', retryBtn('Try again', work)));
 const loadingCard = (rows, h) => el('section', { class: 'tw-card' }, skeletonRows(rows, h));
@@ -127,7 +105,7 @@ function integrityTab() {
 
 // The checks, one card each. Findings are grouped by rep.
 function integrityChecks(resp) {
-  const nameById = new Map((C.users || []).map((u) => [u.user_id, repName(u)]));
+  const nameById = rosterNames() || new Map();
   const root = el('div', { class: 'tw-checks' });
   for (const check of (resp.checks || [])) {
     const clean = check.count === 0;
@@ -191,7 +169,7 @@ function storageTab() {
     el('div', { class: 'progress' + (used >= 0.8 ? ' warn' : '') }, el('span', { style: 'width:' + Math.min(100, used * 100).toFixed(2) + '%' })),
     el('p', { class: 'tw-s', text: (used * 100).toFixed(1) + '% of the 1 GB storage allowance' })));
 
-  const nameById = new Map((C.users || []).map((u) => [u.user_id, repName(u)]));
+  const nameById = rosterNames() || new Map();
   const perUser = card('Per rep', el('p', { class: 'tw-s', text: 'Each rep’s share of the stored photos, against the same 1 GB allowance.' }));
   for (const u of (s.per_user || [])) {
     perUser.append(el('div', { class: 'user-bar-row' },
@@ -295,51 +273,17 @@ function dataTab() {
   return parts;
 }
 
-// ---------------------------------------------------------------------------
-// Log
-// ---------------------------------------------------------------------------
-// "today at 9:40 pm", "yesterday at 9:40 pm", "Dec 8 at 9:40 pm": his day, Eastern time.
-const ET = window.DT.ET;
-const etDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: ET });
-function whenWords(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const days = Math.round((Date.parse(etDay(new Date().toISOString())) - Date.parse(etDay(iso))) / 86400000);
-  const day = days === 0 ? 'today' : days === 1 ? 'yesterday' : d.toLocaleDateString('en-US', { timeZone: ET, month: 'short', day: 'numeric' });
-  const time = d.toLocaleTimeString('en-US', { timeZone: ET, hour: 'numeric', minute: '2-digit' }).replace(' AM', ' am').replace(' PM', ' pm');
-  return day + ' at ' + time;
-}
-
-function logTab() {
-  if (C.logErr && !C.log) return [failedCard(C.logErr, () => loadLog(false))];
-  if (C.log === null) return [loadingCard(8, 20)];
-  const parts = [el('div', { class: 'tw-bar' }, el('button', { class: 'btn quiet', type: 'button', onclick: () => loadLog(false) }, 'Refresh'))];
-  if (C.logErr) parts.push(failedCard(C.logErr, () => loadLog(true)));
-  const rows = C.log.rows.filter((a) => !window.DT.changeSteps.has(a.action));
-  if (!rows.length) return parts.concat(emptyState('No changes yet', 'Every change made through this panel lands here, with who made it and when.'));
-  const names = new Map((C.users || []).map((u) => [u.user_id, repName(u)]));
-  const titles = C.log.titles || new Map();
-  parts.push(el('section', { class: 'tw-card tw-log' }, rows.map((a) => {
-    const who = names.get(a.admin_user_id) || a.admin_email || 'An admin';
-    const kids = [el('div', { class: 'tw-lt', text: window.DT.changeSentence(a, names, titles) }),
-      el('div', { class: 'tw-s', text: who + (a.admin_deleted ? ' (account deleted)' : '') + ', ' + whenWords(a.created_at) })];
-    return a.target_user_id ? el('a', { class: 'tw-lrow', href: '#/user/' + a.target_user_id + '/overview' }, ...kids) : el('div', { class: 'tw-lrow' }, ...kids);
-  })));
-  if (C.log.nextBefore) parts.push(el('div', { class: 'tw-bar' }, el('button', { class: 'btn quiet', type: 'button', onclick: () => loadLog(true) }, 'Load older')));
-  return parts;
-}
-
 // ===========================================================================
 // Registration
 // ===========================================================================
-const tabOf = (base) => (base.name === 'log' ? 'log' : TABS.some(([id]) => id === base.args[0]) ? base.args[0] : state.toolsTab);
+const tabOf = (base) => (TABS.some(([id]) => id === base.args[0]) ? base.args[0] : state.toolsTab);
 
 function viewTools() {
   // a deal opened over Tools leaves the tools route underneath
   const base = state.route.name === 'deal' ? (state.baseRoute || state.route) : state.route;
   const tab = tabOf(base);
   const chips = el('div', { class: 'tw-chips', role: 'tablist' }, TABS.map(([id, label]) =>
-    el('button', { class: 'tw-chip' + (tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => nav(id === 'log' ? 'log' : 'tools/' + id) }, label)));
+    el('button', { class: 'tw-chip' + (tab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => nav('tools/' + id) }, label)));
   const page = el('div', { class: 'tw-page' }, el('div', { class: 'tw-head' }, el('h1', { text: 'Tools' })), chips);
   // the chosen tab scrolls into view when the row is wider than the phone
   requestAnimationFrame(() => {
@@ -347,7 +291,7 @@ function viewTools() {
     if (on) chips.scrollLeft = Math.max(0, on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2);
   });
   if (ABOUT[tab]) page.append(el('p', { class: 'tw-about', text: ABOUT[tab] }));
-  const body = { integrity: integrityTab, storage: storageTab, data: dataTab, log: logTab, import: () => [window.DT.toolsImport.view(base)] }[tab];
+  const body = { integrity: integrityTab, storage: storageTab, data: dataTab, import: () => [window.DT.toolsImport.view(base)] }[tab];
   page.append(el('div', { class: 'tw-body' }, ...body()));
   return page;
 }
@@ -356,13 +300,11 @@ const leave = () => window.DT.toolsImport.leave();
 
 function onTools(route) {
   const tab = tabOf(route);
-  if (route.name === 'tools') state.toolsTab = tab;
+  state.toolsTab = tab;
   if (tab === 'data') loadTables(false);
-  if (tab === 'log' && C.log === null) loadLog(false);
   // tools/import is the list and the start form (15 s list poll); tools/import/<job> is one job (5 s poll while live).
   if (tab === 'import') window.DT.toolsImport.onRoute(route.args[1] || null); else leave();
 }
 
 window.DT.screens.tools = { nav: 'tools', view: viewTools, onRoute: onTools, leave };
-window.DT.screens.log = { nav: 'tools', view: viewTools, onRoute: onTools, leave };
 })();

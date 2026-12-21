@@ -8,7 +8,7 @@
 'use strict';
 const {
   state, adminApi, el, intFmt, money, icon, initialsOf, ET, humanize,
-  downloadBlob, toCSV, configToMap, appLabel,
+  downloadBlob, toCSV, configToMap, appLabel, setRoster, accountById, DEMO_NAME, inSentence,
 } = window.DT;
 const C = state.cache;
 
@@ -17,7 +17,6 @@ const C = state.cache;
 // ---------------------------------------------------------------------------
 const MARKS = {
   check: '<polyline points="20 6 9 17 4 12"/>',
-  down: '<polyline points="6 9 12 15 18 9"/>',
   dots: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   bellOff: '<path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="M18.63 13A17.89 17.89 0 0 1 18 8"/><path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/><path d="M18 8a6 6 0 0 0-9.33-5"/><line x1="1" y1="1" x2="23" y2="23"/>',
@@ -88,11 +87,12 @@ function seenWords(iso) {
 // "Tue, Nov 3 at 9:12 am", and "Today at 6:51 pm" when it is recent.
 const stamp = (iso) => (daysBack(iso, todayKey()) <= 1 ? whenWord(iso, todayKey()) + ' at ' + clockTime(iso) : dayLong(iso) + ' at ' + clockTime(iso));
 
-const nameOf = (u) => [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ');
-const firstOf = (u) => (typeof u.first_name === 'string' && u.first_name.trim()) || nameOf(u) || '';
+const nameOf = (u) => (u.is_demo ? DEMO_NAME : [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' '));
+const firstOf = (u) => (!u.is_demo && typeof u.first_name === 'string' && u.first_name.trim()) || inSentence(nameOf(u)) || '';
+// The same where it opens a sentence, and the whole name in a question about the account.
+const subject = (who) => (who === inSentence(DEMO_NAME) ? 'The demo account' : who);
+const accountName = (u) => inSentence(nameOf(u)) || u.email || 'this account';
 const labelOf = (u) => nameOf(u) || u.email || 'No name';
-// Who made a change: the admin's name from the roster, else their email.
-const adminLabel = (a) => nameOf((C.users || []).find((x) => x.user_id === a.admin_user_id) || {}) || a.admin_email || 'an admin';
 const poss = (name) => name + '’s';
 const kindOf = (u) => (u && u.plan_summary && u.plan_summary.kind) || null;
 const hasBilling = (u) => /billing issue/i.test((u && u.plan_summary && u.plan_summary.label) || '');
@@ -119,7 +119,7 @@ function loadDepartments() {
 }
 
 // A page that is not on screen keeps its own state; this reads the roster row.
-const rosterRow = (id) => (C.users || []).find((u) => u.user_id === id) || null;
+const rosterRow = accountById;
 function patchRoster(id, patch) {
   const u = rosterRow(id);
   if (u) Object.assign(u, patch);
@@ -138,6 +138,7 @@ const SORTS = {
   created_at: { label: 'Newest', dir: 'desc', get: (u) => u.created_at || '', str: true },
   name: { label: 'Name, A to Z', dir: 'asc', get: (u) => fold(nameOf(u) || u.email || ''), str: true },
   last_active: { label: 'Last seen', dir: 'desc', get: (u) => lastActive(u) || '', str: true },
+  last_added: { label: 'Last added a deal', dir: 'desc', get: (u) => u.last_added_at || '', str: true },
   deal_count: { label: 'Most deals', dir: 'desc', get: (u) => num(u.deal_count) },
   scans_30d: { label: 'Most scans in 30 days', dir: 'desc', get: (u) => num(u.scans_30d) },
   plan: { label: 'Plan', dir: 'asc', get: (u) => (kindOf(u) in PLAN_ORDER ? PLAN_ORDER[kindOf(u)] : 9) },
@@ -153,7 +154,7 @@ let rosterAt = 0;
 function loadRoster() {
   rosterAt = Date.now();
   C.usersErr = '';
-  return adminApi('list_users').then((r) => { C.users = (r && r.users) || []; C.latestUpdate = r ? r.latest_update_number : null; }, (e) => {
+  return adminApi('list_users').then((r) => { setRoster(r.users); C.latestUpdate = r.latest_update_number; }, (e) => {
     if (!e.handled) C.usersErr = e.message || 'Could not load';
   }).then(paintList);
 }
@@ -171,7 +172,7 @@ function buildList() {
     lead: el('p', { class: 'rp-lead' }),
     chipRow: el('div', { class: 'rp-chips', role: 'group', 'aria-label': 'Filter by plan' }),
     count: el('p', { class: 'rp-count', role: 'status' }),
-    list: el('div', { class: 'rp-list' }),
+    list: el('div', { class: 'rp-list' }), demo: el('div', {}),
   };
   L.root = el('div', { class: 'rp-page' },
     el('div', { class: 'rp-head' }, el('h1', { text: 'Reps' })),
@@ -180,7 +181,7 @@ function buildList() {
       el('label', { class: 'rp-find' }, icon('search'), input),
       L.chipRow),
     el('div', { class: 'rp-bar' }, L.count, el('label', { class: 'rp-sort' }, 'App', app), el('label', { class: 'rp-sort' }, 'Sort', sort)),
-    L.list);
+    L.list, L.demo);
 }
 
 function syncChips(users) {
@@ -230,6 +231,15 @@ function leadOf(users) {
   return out;
 }
 
+// The demo account: not a rep, so in no count, no sort and no row; one line of its own opens its page.
+const demoLine = (u) => el('a', { class: 'rp-need rp-demo', href: '#/user/' + u.user_id },
+  el('span', {}, DEMO_NAME, el('small', { text: 'Its scans count. It is not a rep, so it is left out of the figures and the list above.' })), icon('right', true));
+
+// When the rep last added a deal, shown while the list is sorted by it: in the deals cell, or on a phone in the status row.
+const byLastAdded = () => !!C.usersSort && C.usersSort.key === 'last_added';
+const lastAdded = (u, cls) => el('span', { class: 'rp-last ' + cls }, u.last_added_at ? [el('span', { class: 'rp-added', text: 'Added ' }), seenWords(u.last_added_at)]
+  : num(u.deal_count) ? 'None by the rep' : 'None yet');
+
 function repRow(u) {
   const name = nameOf(u);
   const act = lastActive(u);
@@ -245,6 +255,7 @@ function repRow(u) {
         line ? el('span', { class: 'rp-line', text: line }) : null)),
     el('span', { class: 'rp-sub' },
       el('span', { class: 'rp-pillbox' }, planPill(u), hasBilling(u) ? pill('warn', 'Billing issue') : null),
+      byLastAdded() && u.last_added_at ? lastAdded(u, 'sub') : null,
       // the phone row says "Seen"; the table's column already does, so it drops the word
       el('span', { class: 'rp-act' }, act ? [el('span', { class: 'rp-seen', text: 'Seen ' }), el('span', { class: 'rp-when', text: seenWords(act) })]
         : ['Not ', el('span', { class: 'rp-seen', text: 'seen ' }), 'yet']),
@@ -254,12 +265,14 @@ function repRow(u) {
       el('span', { class: 'rp-scans', text: intFmt(num(u.scans_30d)) })),
     el('a', { class: 'rp-deals', href: '#/user/' + u.user_id + '/deals' },
       el('span', { class: 'rp-dn' }, b(intFmt(num(u.deal_count))), el('span', { text: plural(num(u.deal_count), 'deal', 'deals') })),
-      el('small', { text: money(num(u.volume_sum)).replace(/\.00$/, '') })));
+      byLastAdded() ? lastAdded(u, 'cell' + (u.last_added_at ? '' : ' none'))
+        : el('small', { text: money(num(u.volume_sum)).replace(/\.00$/, '') })));
 }
 
 function paintList() {
   if (!L) return;
   const users = C.users;
+  put(L.demo, users && C.demoUser ? demoLine(C.demoUser) : null);
   if (!users) {
     L.chipRow.textContent = '';
     L.chips.clear();
@@ -297,7 +310,7 @@ function paintList() {
   }
   put(L.list, 
     el('div', { class: 'rp-th' }, el('span', { text: 'Rep' }), el('span', { text: 'Plan' }), el('span', { text: 'Last seen' }),
-      el('span', { text: 'App' }), el('span', { text: 'Scans, 30 days' }), el('span', { text: 'Deals' })),
+      el('span', { text: 'App' }), el('span', { text: 'Scans, 30 days' }), el('span', { text: byLastAdded() ? 'Deals, last added' : 'Deals' })),
     ...list.map(repRow));
 }
 
@@ -319,39 +332,6 @@ function onUsers() {
 const pages = new Map();
 const part = () => ({ s: 'loading', v: null });
 
-// SHARED with today.js: the per-rep part of CHANGES (one plain sentence per kind of change)
-const CHANGES = {
-  set_scan_cap: (p, who) => (p.daily_cap == null ? 'Set ' + who + ' back to the usual daily scan limit.' : 'Set ' + poss(who) + ' daily scan limit to ' + intFmt(p.daily_cap) + '.'),
-  set_entitlement: (p, who) => (p.new_plan === 'comped' || p.plan === 'comped' ? 'Comped ' + who + '.'
-    : p.previous_plan === 'comped' ? 'Ended the comp for ' + who + '.' : 'Changed the plan for ' + who + '.'),
-  set_free_scan_override: (p, who) => (p.new == null ? 'Set ' + who + ' back to the usual free scans.' : 'Set the free scans for ' + who + ' to ' + intFmt(p.new) + '.'),
-  manual_entitlement_reset: (p, who) => 'Reset the plan for ' + who + '.',
-  rc_refresh: (p, who) => 'Refreshed the subscription for ' + who + '.',
-  set_user_profile: (p, who) => 'Edited the profile for ' + who + '.',
-  set_user_note: (p, who) => 'Changed the note on ' + who + '.',
-  ban_user: (p, who) => 'Blocked ' + who + '.',
-  unban_user: (p, who) => 'Let ' + who + ' back in.',
-  resend_confirmation: (p, who) => 'Sent ' + who + ' the confirmation email again.',
-  send_password_reset: (p, who) => 'Sent ' + who + ' a password reset.',
-  export_user: (p, who) => 'Exported the deals for ' + who + '.',
-  update_deal: (p, who) => 'Edited a deal for ' + who + '.',
-  restore_deal: (p, who) => 'Restored a deal for ' + who + '.',
-  replay_extraction: (p, who) => 'Read a scan again for ' + who + '.',
-  create_import_job: (p, who) => 'Started an import for ' + who + '.',
-  approve_import_job: (p, who) => 'Approved an import for ' + who + '.',
-  abort_import_job: (p, who) => 'Stopped an import for ' + who + '.',
-  purge_import_job: (p, who) => 'Cleared an import for ' + who + '.',
-  add_admin: (p, who) => 'Made ' + who + ' an admin.',
-  remove_admin: (p, who) => 'Removed ' + who + ' as an admin.',
-};
-const PLAN_ACTIONS = new Set(['set_entitlement', 'set_free_scan_override', 'rc_refresh', 'manual_entitlement_reset']);
-
-const RC_TITLES = {
-  INITIAL_PURCHASE: 'Subscribed', RENEWAL: 'Subscription renewed', CANCELLATION: 'Turned off auto-renew',
-  UNCANCELLATION: 'Turned auto-renew back on', NON_RENEWING_PURCHASE: 'One-time purchase', EXPIRATION: 'Subscription ended',
-  BILLING_ISSUE: 'Billing issue', PRODUCT_CHANGE: 'Changed plan', TRANSFER: 'Moved between accounts', SUBSCRIPTION_PAUSED: 'Paused',
-  SUBSCRIPTION_EXTENDED: 'Extended', TEMPORARY_ENTITLEMENT_GRANT: 'Temporary access', TEST: 'Test event', REFUND_REVERSED: 'Refund reversed',
-};
 const RC_FIELD_WORDS = {
   is_active: 'access', expires_at: 'renewal date', product_id: 'product', store: 'store',
   period_type: 'billing period', purchased_at: 'purchase date', original_purchase_at: 'first purchase date',
@@ -365,25 +345,6 @@ const STORE_NAMES = {
   STRIPE: 'Stripe', PROMOTIONAL: 'Granted in RevenueCat', AMAZON: 'Amazon', RC_BILLING: 'Web billing',
 };
 const storeName = (s) => (s ? (STORE_NAMES[s] || humanize(String(s).toLowerCase())) : '');
-
-const SCAN_STOPS = {
-  blocked_entitlement: 'The free scans were used up', blocked_kill_switch: 'Scanning was off for every rep',
-  blocked_budget: 'The monthly budget was reached', blocked_quota: 'The daily scan limit was reached',
-};
-function scanEvent(ev) {
-  const meta = ev.meta || {};
-  const outcomes = Array.isArray(meta.outcomes) ? meta.outcomes : null;
-  const pagesIn = num(meta.page_count) || num(meta.images) || 1;
-  const ok = outcomes ? outcomes.filter((o) => o === 'ok').length : (ev.status === 'success' ? pagesIn : 0);
-  if (ev.status === 'success') {
-    const all = ok >= pagesIn;
-    return { title: 'Made ' + count(ok, 'scan', 'scans'), sub: all ? (pagesIn === 1 ? 'It was read' : 'All ' + pagesIn + ' were read') : count(pagesIn - ok, 'scan', 'scans') + ' could not be read', tone: all ? 'good' : 'warn' };
-  }
-  if (ev.status === 'parse_fail') return { title: 'A scan came back unreadable', tone: 'warn' };
-  if (ev.status === 'api_fail') return { title: 'The AI service did not answer', tone: 'warn' };
-  if (SCAN_STOPS[ev.status]) return { title: 'A scan was stopped', sub: SCAN_STOPS[ev.status], tone: 'warn' };
-  return { title: 'A scan did not finish', tone: 'warn' };
-}
 
 // ---- loading -----------------------------------------------------------------
 function repaint(P) {
@@ -405,10 +366,9 @@ const LOADERS = {
   plan: (P) => adminApi('get_user_detail', { user_id: P.id }),
   story: (P) => adminApi('rep_story', { user_id: P.id }).then((r) => r.story),
   updates: () => adminApi('phones_by_update').then((r) => { C.latestUpdate = r.latest_update_number; return r.updates; }),
-  active: () => adminApi('reps_active', { days: 7 }).then((r) => r.reps),
+  active: () => adminApi('reps_active', { days: 7 }).then((r) => r.reps.concat(r.demo || [])),
   lapsed: () => adminApi('lapsed_recent', { days: 7 }).then((r) => r.lapsed),
   actions: (P) => adminApi('list_admin_actions', { target_user_id: P.id, limit: 500 }).then((r) => r.actions),
-  messages: (P) => adminApi('rep_messages', { user_id: P.id }).then((r) => r.messages),
   counts: (P) => Promise.all([
     adminApi('list_deals', { user_id: P.id, limit: 1 }),
     adminApi('list_deals', { user_id: P.id, limit: 1, pender: true }),
@@ -445,18 +405,6 @@ function loadDeals(P, more) {
   return adminApi('list_deals', params).then((r) => done(r.deals || [], num(r.total), more), fail);
 }
 
-function loadAudit(P, more) {
-  const A = P.audit;
-  const params = { user_id: P.id, limit: 100 };
-  if (more && A.next) params.before = A.next;
-  A.busy = true;
-  return adminApi('user_audit', params).then((r) => {
-    A.rows = more ? A.rows.concat(r.audit || []) : (r.audit || []);
-    A.next = r.next_before || null;
-    A.s = 'ok';
-  }, (e) => { if (!e.handled && A.s !== 'ok') A.s = 'err'; }).then(() => { A.busy = false; repaint(P); });
-}
-
 function loadPage(P) {
   if (!P.at || Date.now() - P.at > 15000) {
     P.at = Date.now();
@@ -465,15 +413,18 @@ function loadPage(P) {
     fill(P, 'counts', () => LOADERS.counts(P));
   }
   loadDeals(P, false);
-  loadAudit(P, false);
+  P.log.arrive();
 }
 
 const reload = (P, ...keys) => keys.forEach((k) => fill(P, k, () => LOADERS[k](P)));
+// After a change made here: the parts it touches and what happened are read again.
+const changed = (P, ...keys) => { reload(P, 'actions', ...keys); P.log.reload(); };
 
 // ---- what the parts say -------------------------------------------------------
 // The rep as the page knows it: the roster row, then the fresher detail over it.
 function userOf(P) {
   const u = Object.assign({}, rosterRow(P.id) || {}, P.detail.s === 'ok' ? P.detail.v.user : {});
+  if (P.detail.s === 'ok') u.is_demo = P.detail.v.is_demo;
   if (P.plan.s === 'ok') {
     u.plan_summary = P.plan.v.plan_summary || u.plan_summary;
     u.free_scans = P.plan.v.free_scans || u.free_scans;
@@ -503,7 +454,7 @@ function leadParts(P, u) {
   }
   const deals = num(u.deal_count);
   clauses.push(deals > 0 ? [' has ', b(count(deals, 'deal', 'deals'))] : [' has no deals yet']);
-  const out = [who];
+  const out = [subject(who)];
   clauses.forEach((c, i) => out.push(i === 0 ? '' : i === clauses.length - 1 ? ' and' : ',', ...c));
   out.push('.');
   return out;
@@ -521,10 +472,9 @@ function updatePill(P) {
 function makePage(id) {
   const P = {
     id, at: 0, queued: false, tab: null, gone: null,
-    detail: part(), plan: part(), story: part(), updates: part(), active: part(), lapsed: part(), actions: part(), messages: part(), counts: part(),
-    audit: { s: 'loading', rows: [], next: null, busy: false },
+    detail: part(), plan: part(), story: part(), updates: part(), active: part(), lapsed: part(), actions: part(), counts: part(),
+    log: window.DT.activityList(id),
     deals: { filter: 'all', query: '', rows: null, total: 0, s: 'loading', seq: 0, all: false },
-    feed: { filter: 'all', shown: 8 },
     open: new Map(), draft: null, timer: null,
   };
   P.el = {
@@ -533,7 +483,7 @@ function makePage(id) {
     scan: el('section', { class: 'rp-card rp-scan' }), account: el('section', { class: 'rp-card rp-account' }),
   };
   buildDeals(P);
-  buildFeed(P);
+  P.el.feed = el('section', { class: 'rp-card rp-feed' }, el('h3', { text: 'Everything that happened' }), P.log.root);
   buildNote(P);
   P.root = el('div', { class: 'rp-page' },
     P.el.back, P.el.head, P.el.need, P.el.lead,
@@ -571,7 +521,7 @@ function paintPage(P) {
   paint(P.el.phones, () => paintPhones(P));
   paint(P.el.scan, () => paintScan(P, u));
   paint(P.el.deals, () => paintDealsCard(P, u));
-  paint(P.el.feed, () => paintFeed(P, u));
+  P.log.paint();
   paintNote(P);
   paint(P.el.account, () => paintAccount(P, u));
   scrollToTab(P);
@@ -584,7 +534,7 @@ const openComp = (P, u) => show(P, 'comp', () => compPanel(P, u));
 
 function paintHead(P, u) {
   if (!u) { put(P.el.head, el('div', { class: 'rp-who1' }, skeleton(200))); put(P.el.lead, skeleton(300)); return; }
-  const meta = [nameOf(u) ? u.email : '', deptLabel(u.department)].filter(Boolean).join(' · ');
+  const meta = [nameOf(u) && !u.is_demo ? u.email : '', deptLabel(u.department)].filter(Boolean).join(' · ');
   const seenAt = P.story.s === 'ok' ? P.story.v.last_seen_at : null;
   const seen = P.story.s === 'ok' ? (seenAt ? 'Seen ' + seenWords(seenAt) : 'Not seen yet') : null;
   put(P.el.head, el('div', { class: 'rp-who1' },
@@ -595,6 +545,7 @@ function paintHead(P, u) {
       el('div', { class: 'rp-pills' },
         kindOf(u) || P.plan.s === 'ok' ? planPill(u) : P.plan.s === 'err' ? pill('', 'Could not load') : skeleton(70),
         hasBilling(u) ? pill('warn', 'Billing issue') : null,
+        u.is_demo ? pill('', 'Not counted as a rep') : null,
         u.is_admin ? pill('', 'Admin') : null,
         u.banned ? pill('lapsed', 'Blocked') : null,
         updatePill(P),
@@ -631,7 +582,7 @@ function paintNeeds(P, u) {
 function paintStory(P, u) {
   const card = P.el.story;
   const who = firstOf(u) || 'This rep';
-  put(card, el('h3', { text: poss(who) + ' story so far' }));
+  put(card, el('h3', { text: poss(subject(who)) + ' story so far' }));
   if (P.story.s === 'loading') { add(card, cardWait()); return; }
   if (P.story.s === 'err') { add(card, cardFailed(P, 'story')); return; }
   const S = P.story.v;
@@ -748,7 +699,7 @@ function paintScan(P, u) {
     el('div', {}, el('div', { class: 'rp-mid', text: intFmt(num(u.scans_30d)) }), el('div', { class: 'rp-cap', text: 'last 30 days' })),
     el('div', {}, el('div', { class: 'rp-mid', text: cap == null ? 'Unknown' : intFmt(cap) }), el('div', { class: 'rp-cap', text: 'daily limit' }))),
     P.open.get('cap') || null,
-    el('p', { class: 'rp-why t0', text: u.daily_cap == null ? (firstOf(u) || 'This rep') + ' has the usual limit.'
+    el('p', { class: 'rp-why t0', text: u.daily_cap == null ? subject(firstOf(u) || 'This rep') + ' has the usual limit.'
       : 'Set for ' + who + (change ? ' on ' + dayShort(change.created_at) : '') + (def != null ? '. The usual limit is ' + intFmt(def) + '.' : '.') }));
 }
 
@@ -802,7 +753,7 @@ function paintDealsCard(P, u) {
   if (D.s === 'loading' && !D.rows) { put(list, skeleton(), skeleton(220), skeleton()); return; }
   if (D.s === 'err') { put(list, el('p', { class: 'rp-state' }, 'Could not load. ', el('button', { class: 'rp-link', type: 'button', onclick: () => { loadDeals(P, false); } }, 'Try again'))); return; }
   if (!D.rows.length) {
-    put(list, el('p', { class: 'rp-state rp-sub2', text: D.query.trim() ? 'No deals match.' : D.filter === 'deleted' ? who + ' has no deleted deals.' : 'No deals yet.' }));
+    put(list, el('p', { class: 'rp-state rp-sub2', text: D.query.trim() ? 'No deals match.' : D.filter === 'deleted' ? subject(who) + ' has no deleted deals.' : 'No deals yet.' }));
     return;
   }
   const items = D.rows.map((d) => (D.filter === 'deleted' ? deletedRow(P, d) : dealRow(d)));
@@ -836,115 +787,6 @@ function deletedRow(P, d) {
     P.open.get(key) || null);
 }
 
-// ---- everything that happened -----------------------------------------------
-const FEED_FILTERS = [['all', 'All'], ['scan', 'Scans'], ['plan', 'Plan'], ['deal', 'Deals'], ['message', 'Messages'], ['change', 'Your changes']];
-
-function buildFeed(P) {
-  P.el.feed = el('section', { class: 'rp-card rp-feed' }, el('h3', { text: 'Everything that happened' }));
-  P.ui.feedChips = new Map();
-  const row = el('div', { class: 'rp-chips', role: 'group', 'aria-label': 'Filter what happened' });
-  for (const [id, text] of FEED_FILTERS) {
-    const chip = el('button', { class: 'rp-chip', type: 'button', onclick: () => { P.feed.filter = id; P.feed.shown = 8; repaint(P); } }, text);
-    P.ui.feedChips.set(id, chip);
-    row.append(chip);
-  }
-  P.ui.feedList = el('div', { class: 'rp-feedlist' });
-  P.el.feed.append(row, P.ui.feedList);
-}
-
-// Every source on one list, newest first. A deal that was added is one line a day.
-function feedEvents(P, u) {
-  const who = firstOf(u) || 'this rep';
-  const out = [];
-  if (P.detail.s === 'ok') {
-    for (const ev of P.detail.v.recent_scan_events || []) out.push(Object.assign({ at: ev.created_at, kinds: ['scan'] }, scanEvent(ev)));
-  }
-  if (P.plan.s === 'ok') {
-    for (const ev of P.plan.v.rc_events || []) {
-      const at = ev.event_at || ev.received_at;
-      const sub = [ev.environment === 'SANDBOX' ? 'Test purchase' : '', ev.applied ? '' : 'Did not change the plan'].filter(Boolean).join(' · ');
-      out.push({ at, kinds: ['plan'], title: RC_TITLES[ev.event_type] || 'Another subscription event', sub, tone: ev.event_type === 'EXPIRATION' || ev.event_type === 'BILLING_ISSUE' ? 'warn' : 'good' });
-    }
-  }
-  if (P.actions.s === 'ok') {
-    // a problem mark has no rep to belong to
-    for (const a of P.actions.v.filter((x) => x.action !== 'problem_mark' && x.action !== 'problem_unmark')) {
-      const make = CHANGES[a.action];
-      out.push({
-        at: a.created_at, kinds: PLAN_ACTIONS.has(a.action) ? ['plan', 'change'] : ['change'], tone: 'you',
-        title: make ? make(a.params || {}, who) : 'Changed a setting.',
-        sub: 'By ' + (a.admin_email && a.admin_email === state.sessionEmail ? 'you' : adminLabel(a)),
-      });
-    }
-  }
-  if (P.messages.s === 'ok') {
-    for (const m of P.messages.v) {
-      const lapse = m.kind === 'lapse';
-      const step = (at, title, sub) => { if (at) out.push({ at, kinds: ['message'], tone: '', title, sub: sub || '' }); };
-      step(m.sent_at, lapse ? 'The subscription-ended notice went out' : 'You sent a message',
-        (m.title ? '“' + m.title + '”, ' : '') + (m.push_sent_at ? 'in the app and on the lock screen' : 'in the app'));
-      step(m.seen_at, lapse ? 'Saw the notice' : 'Saw your message');
-      step(m.dismissed_at, lapse ? 'Closed the notice' : 'Closed your message');
-      step(m.push_opened_at, 'Opened the app from your notification');
-    }
-  }
-  // A restore is one line: the deal it puts back is not also "added".
-  const restores = P.actions.s === 'ok' ? P.actions.v.filter((a) => a.action === 'restore_deal') : [];
-  const restored = (r) => restores.some((a) => a.target_id === r.row_id && Math.abs(Date.parse(a.created_at) - Date.parse(r.changed_at)) < 120000);
-  const added = new Map();
-  for (const r of P.audit.rows) {
-    const deal = r.table_name === 'deals';
-    if (r.action === 'INSERT') {
-      if (!deal || restored(r)) continue;
-      const day = etDay(r.changed_at);
-      const g = added.get(day) || { at: r.changed_at, n: 0 };
-      g.n += 1;
-      added.set(day, g);
-    } else if (!deal) {
-      if (r.action === 'UPDATE') out.push({ at: r.changed_at, kinds: ['deal'], tone: '', title: 'Changed settings', sub: '' });
-    } else if (r.action === 'DELETE') {
-      const owners = r.old_row && Array.isArray(r.old_row.owner_names) ? r.old_row.owner_names : [];
-      out.push({ at: r.changed_at, kinds: ['deal'], tone: 'warn', title: 'Deleted a deal', sub: typeof owners[0] === 'string' ? owners[0] : '' });
-    } else {
-      out.push({ at: r.changed_at, kinds: ['deal'], tone: '', title: 'Edited a deal', sub: '', href: '#/deal/' + r.row_id });
-    }
-  }
-  for (const g of added.values()) {
-    out.push({ at: g.at, kinds: ['deal'], tone: 'good', title: 'Added ' + count(g.n, 'deal', 'deals'), sub: '' });
-  }
-  return out.filter((e) => e.at).sort((a, c) => c.at.localeCompare(a.at));
-}
-
-function evTime(iso, today) {
-  const back = daysBack(iso, today);
-  if (back <= 0) return ['Today', clockTime(iso)];
-  if (back === 1) return ['Yesterday', clockTime(iso)];
-  return [dayLong(iso).split(',')[0], dayShort(iso)];
-}
-
-function paintFeed(P, u) {
-  const F = P.feed;
-  for (const [id, chip] of P.ui.feedChips) { chip.classList.toggle('on', F.filter === id); chip.setAttribute('aria-pressed', String(F.filter === id)); }
-  const list = P.ui.feedList;
-  if (P.detail.s === 'loading' || P.plan.s === 'loading') { put(list, skeleton(), skeleton(220), skeleton()); return; }
-  const events = feedEvents(P, u).filter((e) => F.filter === 'all' || e.kinds.includes(F.filter));
-  const failed = [P.detail, P.plan, P.actions, P.messages].some((x) => x.s === 'err') || P.audit.s === 'err';
-  const today = todayKey();
-  const shown = events.slice(0, F.shown);
-  const hidden = events.length - shown.length;
-  const rows = shown.map((e) => {
-    const [d1, d2] = evTime(e.at, today);
-    return el('div', { class: 'rp-ev' }, el('time', {}, d1, el('br'), d2), el('i', { class: 'd ' + (e.tone || '') }),
-      el('div', {}, b(''), e.sub ? el('span', { text: e.sub }) : null));
-  });
-  rows.forEach((row, i) => row.querySelector('b').append(shown[i].href ? el('a', { href: shown[i].href }, shown[i].title) : shown[i].title));
-  const earlier = hidden > 0 || P.audit.next
-    ? el('button', { class: 'rp-more', type: 'button', disabled: P.audit.busy, onclick: () => { if (hidden > 0) { F.shown += 20; repaint(P); } else loadAudit(P, true); } },
-      hidden > 0 ? 'Show ' + Math.min(20, hidden) + ' earlier' : 'Show earlier', mark('down')) : null;
-  put(list, rows.length || earlier ? rows : el('p', { class: 'rp-state rp-sub2', text: 'Nothing has happened here yet.' }), earlier,
-    failed ? el('p', { class: 'rp-state rp-sub2' }, 'Some of this could not load. ', el('button', { class: 'rp-link', type: 'button', onclick: () => { reload(P, 'detail', 'plan', 'actions', 'messages'); loadAudit(P, false); } }, 'Try again')) : null);
-}
-
 // ---- note ----------------------------------------------------------------------
 function buildNote(P) {
   const ta = el('textarea', { class: 'rp-note', rows: '3', placeholder: 'A private note about this rep', 'aria-label': 'Your note' });
@@ -964,7 +806,7 @@ function buildNote(P) {
       P.draft = null;
       msg.textContent = '';
       saved.hidden = false;
-      reload(P, 'actions');
+      changed(P);
     } catch (e) {
       if (e.handled) return;
       msg.className = 'rp-msg err';
@@ -1068,7 +910,7 @@ function outPanel(P, key, cfg) {
 }
 
 // After a change: the plan, the detail and the list of changes are read again.
-const afterChange = (P) => () => reload(P, 'detail', 'plan', 'actions');
+const afterChange = (P) => () => changed(P, 'detail', 'plan');
 
 function compPanel(P, u) {
   const who = firstOf(u) || 'This rep';
@@ -1077,7 +919,7 @@ function compPanel(P, u) {
   if (comped) {
     return outPanel(P, 'comp', {
       ask: 'End ' + poss(who) + ' comp?', confirm: 'End the comp',
-      will: () => [who + ' needs a subscription or free scans again.'],
+      will: () => [subject(who) + ' needs a subscription or free scans again.'],
       run: async () => {
         await adminApi('set_entitlement', { user_id: P.id, plan: 'standard' });
         patchRoster(P.id, { plan: 'standard' });
@@ -1092,8 +934,8 @@ function compPanel(P, u) {
   const renews = kindOf(u) === 'pro' && ent.will_renew !== false;
   return outPanel(P, 'comp', {
     ask: 'Comp ' + who + '?', confirm: 'Comp ' + who, fields: [field('Why (optional)', why)],
-    will: () => [who + ' gets full access with no subscription.']
-      .concat(renews ? [poss(who) + ' ' + store + 'subscription is not cancelled. It keeps renewing until ' + who + ' cancels it.'] : [], 'You can end the comp at any time.'),
+    will: () => [subject(who) + ' gets full access with no subscription.']
+      .concat(renews ? [poss(subject(who)) + ' ' + store + 'subscription is not cancelled. It keeps renewing until ' + who + ' cancels it.'] : [], 'You can end the comp at any time.'),
     run: async () => {
       const params = { user_id: P.id, plan: 'comped' };
       if (why.value.trim()) params.note = why.value.trim();
@@ -1138,7 +980,7 @@ function freePanel(P, u, p) {
     confirm: () => (parsed() == null ? 'Set the free scans' : 'Set to ' + intFmt(parsed())),
     valid: () => parsed() != null,
     will: () => [parsed() == null ? 'Enter a whole number from 0 to 10,000.'
-      : who + ' may use ' + intFmt(parsed()) + ' free scans in total. ' + intFmt(fs.used) + ' used so far.',
+      : subject(who) + ' may use ' + intFmt(parsed()) + ' free scans in total. ' + intFmt(fs.used) + ' used so far.',
     'Comped and paying reps are never limited.'],
     also: fs.override != null ? [{ label: 'Use the usual free scans', run: () => set(null) }] : [],
     run: () => set(parsed()),
@@ -1188,7 +1030,7 @@ function restorePanel(P, d, key) {
     errorWords: (e) => (e.code === 'no_snapshot' ? 'This deal cannot be restored. Nothing was saved when it was deleted.'
       : e.code === 'already_exists' ? 'A deal with this id already exists. It was likely already restored.' : null),
     // the row stays until Close, so the answer stays readable
-    after: () => { reload(P, 'counts', 'detail', 'actions'); loadAudit(P, false); },
+    after: () => changed(P, 'counts', 'detail'),
     afterClose: () => loadDeals(P, false),
   });
 }
@@ -1199,7 +1041,7 @@ const CODE_NOTE = ' Codes are single-use, expire, and are replaced by any newer 
 
 function emailPanel(P, u, key, action, ask, label, choose) {
   return outPanel(P, key, {
-    ask, confirm: label, will: () => ['Emails a fresh 6-digit code to ' + u.email + '.', 'A code sent before stops working.'],
+    ask, confirm: label, will: () => ['Emails a fresh 6-digit code to ' + (u.is_demo ? 'the demo account’s email' : u.email) + '.', 'A code sent before stops working.'],
     run: async () => { await adminApi(action, { email: u.email }); return 'Code sent.' + EMAIL_HELP + choose + '.' + CODE_NOTE; },
   });
 }
@@ -1237,21 +1079,21 @@ function profilePanel(P, u) {
       const patch = { first_name: pr.first_name || null, last_name: pr.last_name || null, department: pr.department || null };
       patchRoster(P.id, patch);
       Object.assign(P.detail.v.user, patch);
-      return 'Saved the profile for ' + (nameOf(pr) || u.email) + '.';
+      return 'Saved the profile for ' + (u.is_demo ? DEMO_NAME : nameOf(pr) || u.email) + '.';
     },
     errorWords: (e) => (e.code === 'stale' ? 'This rep changed their profile since it loaded. Reloaded, so check it and try again.' : null),
-    after: () => reload(P, 'detail', 'actions'),
+    after: () => changed(P, 'detail'),
   });
 }
 
 function exportPanel(P, u) {
   const who = firstOf(u) || 'this rep';
-  const stub = (u.email || P.id).replace(/[^a-z0-9.@-]+/gi, '_') + '-' + new Date().toISOString().slice(0, 10);
+  const stub = (u.is_demo ? 'demo-account' : u.email || P.id).replace(/[^a-z0-9.@-]+/gi, '_') + '-' + new Date().toISOString().slice(0, 10);
   const get = async (kind) => {
     const r = await adminApi('export_user', { user_id: P.id });
     if (kind === 'json') downloadBlob('dealtracker-' + stub + '.json', 'application/json', JSON.stringify(r, null, 2));
     else downloadBlob('deals-' + stub + '.csv', 'text/csv', toCSV(r.deals || []));
-    reload(P, 'actions');
+    changed(P);
     return 'Downloaded. ' + count((r.deals || []).length, 'deal', 'deals') + '.';
   };
   return outPanel(P, 'export', {
@@ -1280,11 +1122,11 @@ function blockPanel(P, u) {
   const who = firstOf(u) || 'this rep';
   const blocking = !u.banned;
   return outPanel(P, 'block', {
-    ask: blocking ? 'Block ' + (nameOf(u) || u.email || 'this account') + '?' : 'Let ' + (nameOf(u) || u.email || 'this account') + ' back in?',
+    ask: blocking ? 'Block ' + accountName(u) + '?' : 'Let ' + accountName(u) + ' back in?',
     confirm: blocking ? 'Block this account' : 'Let this account back in', danger: blocking,
     will: () => (blocking
       ? ['Sign-in stops for ' + who + '. The data stays as it is.', 'A session already open can last up to about an hour.']
-      : [who + ' can sign in again at once.']),
+      : [subject(who) + ' can sign in again at once.']),
     run: async () => {
       await adminApi(blocking ? 'ban_user' : 'unban_user', { user_id: P.id });
       patchRoster(P.id, { banned: blocking });
@@ -1298,14 +1140,14 @@ function blockPanel(P, u) {
 function deletePanel(P, u) {
   const typed = el('input', { type: 'email', autocomplete: 'off', spellcheck: 'false' });
   return outPanel(P, 'delete', {
-    ask: 'Delete ' + (nameOf(u) || u.email || 'this account') + '?', confirm: 'Delete the account for good', danger: true,
+    ask: 'Delete ' + accountName(u) + '?', confirm: 'Delete the account for good', danger: true,
     fields: [field('Type the email exactly to confirm', typed)],
     valid: () => typed.value === u.email,
     will: () => ['Permanently deletes the account, all ' + intFmt(num(u.deal_count)) + ' deals, scanned images, settings and the history.', 'It cannot be undone.'],
     run: async () => {
       const r = await adminApi('delete_user', { user_id: P.id, confirm_email: typed.value });
-      C.users = (C.users || []).filter((x) => x.user_id !== P.id);
-      P.gone = { name: nameOf(u), email: u.email, counts: (r && r.deleted) || {} };
+      setRoster(window.DT.accounts().filter((x) => x.user_id !== P.id));
+      P.gone = { name: subject(inSentence(nameOf(u))), email: u.is_demo ? '' : u.email, counts: (r && r.deleted) || {} };
       paintList();
       repaint(P);
       return 'Deleted.';
@@ -1340,7 +1182,7 @@ function paintAccount(P, u) {
 const GONE_COUNTS = [['deals', 'deal', 'deals'], ['scan_events', 'scan', 'scans'], ['storage_objects', 'photo', 'photos']];
 function goneWords(P) {
   const parts = GONE_COUNTS.filter(([k]) => P.gone.counts[k] != null).map(([k, one, many]) => count(num(P.gone.counts[k]), one, many));
-  const who = P.gone.name ? P.gone.name + ' (' + P.gone.email + ')' : P.gone.email || 'The account';
+  const who = P.gone.name ? P.gone.name + (P.gone.email ? ' (' + P.gone.email + ')' : '') : P.gone.email || 'The account';
   return who + ' is gone for good' + (parts.length ? ', with ' + parts.slice(0, -1).join(', ') + (parts.length > 1 ? ' and ' : '') + parts[parts.length - 1] : '') + '.';
 }
 
@@ -1358,7 +1200,7 @@ function paintGone(P) {
 // Back names the page he came from and returns him to the same place on it.
 const PLACES = {
   today: 'Today', users: 'Reps', problems: 'Problems', messages: 'Messages', stats: 'Trends',
-  updates: 'Updates', tools: 'Tools', log: 'Log', settings: 'Settings', more: 'More',
+  updates: 'Updates', tools: 'Tools', activity: 'Activity log', log: 'Admin log', settings: 'Settings', more: 'More',
 };
 let from = { href: '#/users', label: 'Reps' };
 let seen = location.hash; // the hash as of the last move; Back is asked for while a move is still being drawn
@@ -1405,10 +1247,12 @@ function pageFor(id) {
   return P;
 }
 
+// #/user/{id}/{tab}: the card each one brings into view. The logs open these.
+const TAB_CARDS = { deals: 'deals', deleted: 'deals', activity: 'feed', plan: 'plan', scanning: 'scan', note: 'note', account: 'account' };
 function scrollToTab(P) {
   const tab = P.tab;
-  const target = tab === 'deals' || tab === 'deleted' ? P.el.deals : tab === 'activity' ? P.el.feed : null;
-  if (!target || P.detail.s === 'loading') return;
+  const target = Object.hasOwn(TAB_CARDS, tab) ? P.el[TAB_CARDS[tab]] : null;
+  if (!target || [P.detail, P.plan, P.story].some((x) => x.s === 'loading')) return;
   P.tab = null;
   requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
 }
@@ -1426,7 +1270,7 @@ function onUser(route) {
   const P = pageFor(route.args[0]);
   closeOuts(P.id);
   const tab = route.args[1];
-  P.tab = ['deals', 'activity', 'deleted'].includes(tab) ? tab : null;
+  P.tab = Object.hasOwn(TAB_CARDS, tab) ? tab : null;
   if (tab === 'deleted' && P.deals.filter !== 'deleted') { P.deals.filter = 'deleted'; P.deals.rows = null; }
   loadDepartments();
   if (!C.users) loadRoster();

@@ -5,7 +5,7 @@
    failure never shows as a zero. Loaded after shell.js. Days are Eastern. */
 (() => {
 'use strict';
-const { state, adminApi, el, intFmt, icon, initialsOf, ET, render, setBadge } = window.DT;
+const { state, adminApi, el, intFmt, icon, initialsOf, ET, render, setBadge, DEMO_NAME } = window.DT;
 
 const TTL = 60 * 1000;
 const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -28,7 +28,7 @@ const LIMITS = [
 // Small pure helpers
 // ---------------------------------------------------------------------------
 const plural = (n, one, many) => (n === 1 ? one : many);
-const nameOf = (u) => [u.name, u.email].find((x) => typeof x === 'string' && x.trim()) || 'A rep';
+const nameOf = (u) => (u.is_demo ? DEMO_NAME : [u.name, u.email].find((x) => typeof x === 'string' && x.trim()) || 'A rep');
 
 // SHARED with today.js: etDay, etMonthDay, weekdayName, clockTime, daysBack.
 const etDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: ET });
@@ -66,7 +66,8 @@ function newSince(phones, recent) {
 
 // One cause per title, as Today counts: the rows the server splits by detail
 // join up, times summed, a rep counted once with his times and last time. Rows
-// that differ in meaning show the one with the most times; each code and its
+// (g.people; the demo account is apart in g.demo, its times counted but not a
+// rep). Rows that differ in meaning show the one with the most times; each code and its
 // count stay in the technical text. A cause is dealt with when it has an open
 // mark and none of its rows happened after the newest mark; again when one did.
 function groupsOf(problems, since) {
@@ -75,13 +76,14 @@ function groupsOf(problems, since) {
     const x = p.explain;
     const g = by.get(x.title) || {
       key: x.title, kind: x.kind, source: p.source, title: x.title, meaning: x.meaning, next: x.next, cause: p.cause,
-      events: 0, people: new Map(), versions: new Set(), first: p.first_at, last: p.last_at, fresh: false, rows: [], top: 0,
+      events: 0, people: new Map(), demo: null, versions: new Set(), first: p.first_at, last: p.last_at, fresh: false, rows: [], top: 0,
     };
     if (p.events > g.top) Object.assign(g, { top: p.events, meaning: x.meaning, next: x.next, cause: p.cause });
     g.events += p.events;
     for (const q of p.people_events) {
-      const had = g.people.get(q.user_id);
-      g.people.set(q.user_id, had ? Object.assign({}, had, { events: had.events + q.events, last_at: q.last_at > had.last_at ? q.last_at : had.last_at }) : q);
+      const had = q.is_demo ? g.demo : g.people.get(q.user_id);
+      const now = had ? Object.assign({}, had, { events: had.events + q.events, last_at: q.last_at > had.last_at ? q.last_at : had.last_at }) : q;
+      if (q.is_demo) g.demo = now; else g.people.set(q.user_id, now);
     }
     for (const u of p.updates) if (u.app_version) g.versions.add(u.app_version);
     if (p.first_at < g.first) g.first = p.first_at;
@@ -97,6 +99,11 @@ function groupsOf(problems, since) {
   }
   return [...by.values()];
 }
+
+// "3 reps", "3 reps and the demo account", "the demo account": who a cause hit.
+const repsWord = (n) => n + ' ' + plural(n, 'rep', 'reps');
+const whoHit = (g) => [g.people.size ? repsWord(g.people.size) : '', g.demo ? 'the demo account' : ''].filter(Boolean).join(' and ') || 'no rep named';
+window.DT.whoHit = whoHit;
 
 // One rule for every period. Red, needs a look: new since the newest update; the
 // app closed by itself in the last 7 days; two reps or more today; a rep with
@@ -164,7 +171,7 @@ function fixText(g, period, since) {
     'Deal Tracker problem: ' + g.title,
     'Seen: ' + { today: 'today', 7: 'in the last 7 days', 30: 'in the last 30 days' }[period],
     'Where: ' + (g.source === 'app' ? 'in the app' : 'in a scan'),
-    'Times: ' + g.events + ', reps hit: ' + g.people.size,
+    'Times: ' + g.events + ', hit: ' + whoHit(g),
     'First: ' + new Date(g.first).toISOString() + ', last: ' + new Date(g.last).toISOString(),
     g.versions.size ? 'App versions: ' + [...g.versions].join(', ') : null,
     g.fresh && since ? 'New since the ' + etMonthDay(since.latest) + ' update: yes' : null,
@@ -193,6 +200,7 @@ const markFailed = new Set(); // 'mark:key' or 'undo:key': the last try did not 
 let kept = false; // he went to a rep: the next arrival is the browser's Back, so everything stays
 let lastY = 0; // where the page was scrolled to while Problems showed
 let pendingY = null; // a place to scroll back to once the cards are drawn
+let seeing = null; // the cause a line of the Activity log asked for (#/problems/see/<period>/<title>)
 // The order the cards were first drawn in, and the one that opens by itself. It
 // holds until he arrives again or changes period, so a mark, an undo or the
 // minute's re-read never moves a card under his thumb.
@@ -215,6 +223,17 @@ function restoreView() {
 
 window.addEventListener('scroll', () => { if (state.route.name === 'problems') lastY = window.scrollY; }, { passive: true });
 
+// Opens one cause and brings it into view.
+function showCause(key) {
+  opened.set(key, true);
+  shown.add('who:' + key);
+  render();
+  const card = document.getElementById('p-c-' + key);
+  if (!card) return;
+  card.scrollIntoView({ block: 'center' });
+  card.classList.add('p-seen');
+}
+
 let queued = false;
 function repaint() {
   if (queued) return;
@@ -223,6 +242,7 @@ function repaint() {
     queued = false;
     if (state.view === 'panel' && (state.route.name === 'problems' || state.route.name === 'today')) render();
     if (pendingY !== null && ok(period)) { window.scrollTo(0, pendingY); pendingY = null; }
+    if (seeing !== null && ok(period) && state.route.name === 'problems') { const key = seeing; seeing = null; showCause(key); }
   });
 }
 
@@ -241,7 +261,7 @@ const problemsRead = (key) => () => adminApi('problems', { days: key === 'today'
 function load(force) {
   for (const key of ['today', '7', '30']) read(key, problemsRead(key), force);
   read('phones', () => adminApi('phones_by_update').then((r) => r.updates), force);
-  read('active', () => adminApi('reps_active', { days: 7 }).then((r) => r.reps), force);
+  read('active', () => adminApi('reps_active', { days: 7 }).then((r) => r.reps.concat(r.demo || [])), force);
   repaint();
 }
 
@@ -288,12 +308,13 @@ function context() {
     const groups = groupsOf(reads.today.v.problems, null);
     for (const g of groups) c.today.set(g.title, g.people.size);
     const todayKey = etDay(new Date().toISOString());
+    const personIn = (g, id) => (g.demo && g.demo.user_id === id ? g.demo : g.people.get(id));
     for (const r of ok('active') ? reads.active.v : []) {
       if (!(r.fail_streak >= STUCK_AT && r.last_try_at && etDay(r.last_try_at) === todayKey)) continue;
-      const latest = groups.filter((g) => g.kind !== 'limit' && g.source === 'scan' && g.people.has(r.user_id))
+      const latest = groups.filter((g) => g.kind !== 'limit' && g.source === 'scan' && personIn(g, r.user_id))
         .sort((a, b) => Date.parse(b.last) - Date.parse(a.last))[0];
       const had = latest && c.streak.get(latest.title);
-      if (latest && (!had || r.fail_streak > had.n)) c.streak.set(latest.title, { name: nameOf(latest.people.get(r.user_id)), n: r.fail_streak });
+      if (latest && (!had || r.fail_streak > had.n)) c.streak.set(latest.title, { name: nameOf(personIn(latest, r.user_id)), n: r.fail_streak });
     }
   }
   if (ok('7')) for (const g of groupsOf(reads['7'].v.problems, null)) c.week.set(g.title, g.events);
@@ -359,23 +380,26 @@ function personRow(u, sub) {
     chevron());
 }
 
-// The reps behind a cause, the first few unless he asks for all.
+// The reps behind a cause, the first few unless he asks for all, then the demo account.
 function people(g, id) {
   const all = [...g.people.values()].sort((a, b) => b.events - a.events || Date.parse(b.last_at) - Date.parse(a.last_at));
   const more = shown.has('all:' + g.key);
   const rows = more ? all : all.slice(0, SHOWN_PEOPLE);
+  const row = (u) => personRow(u, timesWord(u.events) + ', ' + (u.events > 1 ? 'last one ' : '') + when(u.last_at));
   return el('div', { class: 'p-people', id },
-    rows.map((u) => personRow(u, timesWord(u.events) + ', ' + (u.events > 1 ? 'last one ' : '') + when(u.last_at))),
+    rows.map(row),
     rows.length < all.length ? el('button', { class: 'p-more', type: 'button', onclick: () => { shown.add('all:' + g.key); render(); } },
-      'and ' + (all.length - rows.length) + ' more ' + plural(all.length - rows.length, 'rep', 'reps'), chevron()) : null);
+      'and ' + (all.length - rows.length) + ' more ' + plural(all.length - rows.length, 'rep', 'reps'), chevron()) : null,
+    g.demo ? row(g.demo) : null);
 }
 
 // The reps in a cause's line: none named, the one rep by name, or a count that opens them.
 function whoPart(g, onCount, countText) {
   const n = g.people.size;
-  if (!n) return 'no rep named';
-  if (n === 1) { const u = [...g.people.values()][0]; return repLink(u, { class: 'p-count' }, nameOf(u)); }
-  return el('button', { class: 'p-count', type: 'button', onclick: onCount }, countText);
+  const demo = g.demo ? repLink(g.demo, { class: 'p-count' }, 'the demo account') : null;
+  if (!n) return demo || 'no rep named';
+  const u = [...g.people.values()][0];
+  return [n === 1 ? repLink(u, { class: 'p-count' }, nameOf(u)) : el('button', { class: 'p-count', type: 'button', onclick: onCount }, countText), demo ? ' and ' : null, demo];
 }
 
 const timesWord = (n) => (n === 1 ? 'once' : n + ' times');
@@ -442,7 +466,7 @@ const dealtWord = (g) => 'Dealt with ' + (etDay(g.markedAt) === etDay(new Date()
 function causeCard(g, first, since) {
   const open = isOpen(g, first);
   const body = el('div', { class: 'p-body' });
-  const card = el('section', { class: 'p-card p-cause' }, el('i', { class: 't-bar3' + (g.tone ? ' ' + g.tone : '') }), body);
+  const card = el('section', { class: 'p-card p-cause', id: 'p-c-' + g.key }, el('i', { class: 't-bar3' + (g.tone ? ' ' + g.tone : '') }), body);
   body.append(el('button', { class: 'p-toggle', type: 'button', 'aria-expanded': String(open),
     onclick: () => { opened.set(g.key, !open); render(); } },
   el('span', { class: 'p-title' }, g.title, g.tag ? ' ' : null, g.tag ? el('span', { class: 'p-new', text: g.tag }) : null),
@@ -456,7 +480,7 @@ function causeCard(g, first, since) {
   body.append(el('p', { class: 'p-meaning', text: g.meaning }));
   if (!open) return card;
   body.append(el('div', { class: 'p-lbl', text: 'What to do' }), el('p', { class: 'p-next', text: g.next }));
-  if (g.people.size) body.append(el('div', { class: 'p-lbl', text: 'Who it hit' }), people(g, 'p-who-' + g.key));
+  if (g.people.size || g.demo) body.append(el('div', { class: 'p-lbl', text: 'Who it hit' }), people(g, 'p-who-' + g.key));
   const upd = updateRows(g);
   if (upd.length) body.append(el('div', { class: 'p-lbl', text: 'On which version' }),
     el('div', { class: 'p-upds' }, upd.map((r) => el('div', { class: 'p-upd' }, r.t, el('small', { class: 'p-sub', text: r.s })))));
@@ -486,7 +510,7 @@ function stoppedSection(limits) {
   for (const g of limits) {
     const n = g.people.size;
     const open = shown.has('who:' + g.key);
-    card.append(el('div', { class: 'p-limit' },
+    card.append(el('div', { class: 'p-limit', id: 'p-c-' + g.key },
       el('div', { class: 'p-title', text: g.title }),
       el('div', { class: 'p-meta' }, timesWord(g.events), ' · ',
         whoPart(g, () => { if (open) shown.delete('who:' + g.key); else shown.add('who:' + g.key); render(); }, (open ? 'Hide the ' : 'See the ') + n + ' ' + plural(n, 'rep', 'reps')),
@@ -621,7 +645,12 @@ window.DT.screens.problems = {
   view,
   onRoute(route) {
     if (route.args[0] === 'keep') restoreView();
-    else if (kept) pendingY = lastY;
+    else if (route.args[0] === 'see') {
+      resetView();
+      if (PERIODS.some(([k]) => k === route.args[1])) period = route.args[1];
+      seeing = route.args[2] || null;
+      history.replaceState(history.state, '', location.pathname + location.search + '#/problems');
+    } else if (kept) pendingY = lastY;
     else frozen = null; // a new arrival: the cards take their places again
     kept = false;
     load(false);

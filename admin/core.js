@@ -51,12 +51,14 @@ const state = {
   cache: {
     live: null,             // shell.js: dashboard_stats + the update wall (rail foot, Today)
     today: null,            // today.js: the figures on Today
-    users: null,            // list_users rows
+    users: null,            // list_users rows, reps only (setRoster)
+    demoUser: null,         // the demo account's row: not a rep, so never in users
     usersErr: '',
     usersQuery: '',
     usersSort: { key: 'created_at', dir: 'desc' },
     config: null,           // normalized app_config (read by the sign-in probe and Settings)
     clientConfig: null,     // raw get_client_config rows → map (Reps and Settings)
+    activity: null,         // activity.js: the Activity log's list and filters
     log: null, logErr: '',
     tables: null, tablesErr: '',
     integrity: null, integrityErr: '', integrityRunning: false,
@@ -607,7 +609,7 @@ function toCSV(rows) {
 
 // ---------------------------------------------------------------------------
 // Hash router — #/today, #/users, #/user/{id}/{tab}, #/deal/{id}, #/stats,
-// #/tools/{tab}, #/log, #/settings, #/updates, #/more. Back/forward + refresh
+// #/tools/{tab}, #/activity, #/log, #/settings, #/updates, #/more. Back/forward + refresh
 // work; the deal drawer layers over the remembered base route. route.name is the
 // screen drawn; route.nav is the rail item it lights.
 // ---------------------------------------------------------------------------
@@ -676,10 +678,26 @@ async function ensureDealsIndex() {
 
 async function ensureUsers() {
   if (state.cache.users) return state.cache.users;
-  const resp = await adminApi('list_users');
-  state.cache.users = (resp && resp.users) || [];
+  return setRoster((await adminApi('list_users')).users);
+}
+
+// The demo account is one account the server marks (is_demo). Its scans count
+// but it is not a rep: C.users holds the reps, C.demoUser the demo account, and
+// it goes by one name everywhere, never its own name or email.
+const DEMO_NAME = 'Demo account';
+// A name inside a sentence: the demo account takes its article, a rep's name stays as it is.
+const inSentence = (name) => (name === DEMO_NAME ? 'the demo account' : name);
+function setRoster(rows) {
+  state.cache.demoUser = rows.find((u) => u.is_demo) || null;
+  state.cache.users = rows.filter((u) => !u.is_demo);
   return state.cache.users;
 }
+const repName = (u) => (u.is_demo ? DEMO_NAME
+  : [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ') || u.email || 'A rep');
+const accounts = () => (state.cache.users || []).concat(state.cache.demoUser || []);
+const accountById = (id) => accounts().find((u) => u.user_id === id) || null;
+// Every account's name by id, the demo account's too; null until the roster has loaded.
+const rosterNames = () => (state.cache.users ? new Map(accounts().map((u) => [u.user_id, repName(u)])) : null);
 
 // ---------------------------------------------------------------------------
 // Top-level render — the chrome is shell.js, the panel content views.js
@@ -757,7 +775,7 @@ window.DT = {
   lineChart, zeroFillDays,
   downloadBlob, toCSV,
   nav, render, probe, resetToSignin,
-  ensureUsers, ensureDealsIndex,
+  ensureUsers, ensureDealsIndex, setRoster, repName, accountById, rosterNames, accounts, DEMO_NAME, inSentence,
   init,
   // shell.js, today.js and views.js assign these:
   onRoute: null, renderChrome: null, viewSignin: null, viewDenied: null, viewPanel: null,

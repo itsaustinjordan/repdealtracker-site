@@ -6,7 +6,7 @@
 'use strict';
 const {
   state, adminApi, el, intFmt, truncate,
-  icon, etLong, dollars, ET, loadLive, liveLines, initialsOf, nav, render, appLabel,
+  icon, etLong, dollars, ET, loadLive, liveLines, initialsOf, nav, render, appLabel, repName, setRoster, rosterNames, changeSteps, DEMO_NAME,
 } = window.DT;
 const C = state.cache;
 
@@ -14,6 +14,9 @@ const TTL = 60 * 1000;
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const SHOWN_ON_APP = 14;
 const SHOWN_NEEDS = 4;
+const SHOWN_ACTIVITY = 5;
+// What the latest activity card shows: everything but app opens, which would push the rest off it.
+const ACTIVITY_KINDS = ['scan', 'deal_added', 'deal_edited', 'deal_deleted', 'rates', 'account', 'plan', 'message', 'error'];
 const STUCK_AT = 3;
 
 // ---------------------------------------------------------------------------
@@ -25,12 +28,12 @@ const weekdayOf = (day) => new Date(day + 'T12:00:00Z').getUTCDay();
 const weekdayName = (day) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long' });
 const plural = (n, one, many) => (n === 1 ? one : many);
 
-const repName = (u) => [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ')
-  || u.email || 'A rep';
 // The roster by id (the server's reads carry ids only); null until it has loaded.
 // An id never reaches the screen: a rep the roster cannot name reads "A rep".
-const rosterOf = (T) => (T.users.s === 'ok' ? new Map(T.users.v.map((u) => [u.user_id, repName(u)])) : null);
+const rosterOf = (T) => (T.users.s === 'ok' ? rosterNames() : null);
 const nameIn = (roster, id) => (roster && roster.get(id)) || 'A rep';
+// The same where it opens a sentence.
+const subject = (roster, id) => (nameIn(roster, id) === DEMO_NAME ? 'The demo account' : nameIn(roster, id));
 const kindOf = (u) => (u.plan_summary && u.plan_summary.kind) || null;
 const outOfFree = (u) => u.free_scans && Number.isFinite(u.free_scans.cap) && u.free_scans.cap > 0
   && u.free_scans.used >= u.free_scans.cap;
@@ -106,7 +109,7 @@ function fill(T, key, work) {
   }).then(() => { if (C.today === T) repaint(); });
 }
 
-const KEYS = ['live', 'series', 'users', 'problems', 'recent', 'phones', 'message', 'changes', 'admins', 'active', 'lapsed'];
+const KEYS = ['live', 'series', 'users', 'problems', 'recent', 'phones', 'message', 'changes', 'admins', 'active', 'lapsed', 'activity'];
 
 // A read again keeps every figure it already has until the new one lands.
 // `held` names the parts whose read failed, so what shows for them is old.
@@ -133,14 +136,15 @@ function loadToday(force) {
   fill(T, 'problems', async () => (await adminApi('problems', { days: 'today' })).problems);
   fill(T, 'recent', async () => (await adminApi('problems', { days: 30 })).problems);
   fill(T, 'phones', async () => { const r = await adminApi('phones_by_update'); C.latestUpdate = r.latest_update_number; return r.updates; });
-  fill(T, 'active', async () => (await adminApi('reps_active', { days: 7 })).reps);
+  fill(T, 'active', () => adminApi('reps_active', { days: 7 })); // { reps, demo }: the demo account apart, it is not a rep
+  fill(T, 'activity', async () => (await adminApi('activity', { limit: SHOWN_ACTIVITY, kinds: ACTIVITY_KINDS })).lines);
   fill(T, 'lapsed', async () => (await adminApi('lapsed_recent', { days: 7 })).lapsed);
   fill(T, 'admins', async () => new Set((await adminApi('list_admins')).admins.map((a) => a.user_id)));
   const messages = adminApi('messages_list').then((r) => r.messages);
   fill(T, 'changes', async () => {
     const titles = new Map((await messages.catch(() => [])).map((m) => [String(m.id), m.title]));
     const rows = (await adminApi('list_admin_actions', { limit: 20 })).actions
-      .filter((a) => !STEPS.has(a.action)).slice(0, 3);
+      .filter((a) => !changeSteps.has(a.action)).slice(0, SHOWN_ACTIVITY);
     return { rows, titles };
   });
   fill(T, 'message', async () => {
@@ -150,9 +154,7 @@ function loadToday(force) {
     return { message: sent, reps: audience.reps };
   });
   fill(T, 'users', async () => {
-    const users = (await adminApi('list_users')).users;
-    C.users = users;
-    return users;
+    return setRoster((await adminApi('list_users')).users);
   });
 }
 
@@ -290,7 +292,7 @@ function boardCard(T, todayKey) {
   card.append(
     el('div', { class: 't-brow' },
       jump('t-on', { class: 't-bc' }, ...cell(el('span', { text: 'reps today' }), T.active,
-        () => intFmt(T.active.v.filter((r) => r.on_today).length), () => intFmt(T.active.v.length) + ' this week')),
+        () => intFmt(T.active.v.reps.filter((r) => r.on_today).length), () => intFmt(T.active.v.reps.length) + ' this week')),
       route('problems', { class: 't-bc' + (today && today.failed + today.failed_pages > 0 ? ' bad' : '') },
         ...cell(el('span', { text: 'scans failed' }), S, () => intFmt(today.failed + today.failed_pages),
           () => intFmt(today.app_errors) + ' app ' + plural(today.app_errors, 'error', 'errors'))),
@@ -318,9 +320,9 @@ function needsRows(T, todayKey) {
   // A row that names a rep waits for the roster; if it failed, "A rep" stands in.
   const named = T.users.s !== 'loading';
   if (named) {
-    for (const r of T.active.s === 'ok' ? T.active.v : []) {
+    for (const r of T.active.s === 'ok' ? T.active.v.reps.concat(T.active.v.demo || []) : []) {
       if (r.fail_streak >= STUCK_AT && r.last_try_at && etDay(r.last_try_at) === todayKey) {
-        rows.push({ tone: 'bad', title: nameIn(roster, r.user_id) + ' cannot scan', sub: r.fail_streak + ' scans in a row could not be read.', href: 'user/' + r.user_id + '/overview', who: r.user_id });
+        rows.push({ tone: 'bad', title: subject(roster, r.user_id) + ' cannot scan', sub: r.fail_streak + ' scans in a row could not be read.', href: 'user/' + r.user_id + '/overview', who: r.user_id });
       }
     }
   }
@@ -328,7 +330,7 @@ function needsRows(T, todayKey) {
   // New causes as Problems judges them: one dealt with is no longer a row, one that happened again is.
   const fresh = (window.DT.problemsToday() || []).filter((g) => g.fresh && !g.dealt).sort((a, b) => b.events - a.events)[0];
   if (since && fresh) {
-    rows.push({ tone: 'bad', title: 'A new error since the ' + etMonthDay(since.latest) + ' update', sub: fresh.title + ' for ' + fresh.people.size + ' ' + plural(fresh.people.size, 'rep', 'reps') + '.', href: 'problems' });
+    rows.push({ tone: 'bad', title: 'A new error since the ' + etMonthDay(since.latest) + ' update', sub: fresh.title + ' for ' + window.DT.whoHit(fresh) + '.', href: 'problems' });
   }
   if (d && !d.budget_tripped && d.monthly_budget_usd > 0 && d.mtd_cost_usd / d.monthly_budget_usd >= 0.8) {
     rows.push({ tone: 'warn', title: 'Close to the monthly budget', sub: dollars(d.mtd_cost_usd) + ' of ' + dollars(d.monthly_budget_usd) + ' used this month.', href: 'settings' });
@@ -378,9 +380,13 @@ function onAppCard(T) {
   if (T.users.s === 'loading' || T.active.s === 'loading') { card.append(skeleton(), el('br'), skeleton(200)); return card; }
   const roster = rosterOf(T);
   // Most scans first, a failure first among equals; the cut keeps the busiest.
-  const on = T.active.v.filter((r) => r.on_today)
+  const on = T.active.v.reps.filter((r) => r.on_today)
     .sort((a, b) => b.scans_today - a.scans_today || (b.failed_today > 0) - (a.failed_today > 0));
-  if (!on.length) { card.append(el('p', { class: 't-state', text: 'Nobody has opened the app today.' })); return card; }
+  // The demo account's scans are in today's figure, so the card says where they went.
+  const demo = T.active.v.demo && T.active.v.demo.on_today ? T.active.v.demo : null;
+  const apart = demo ? el('p', { class: 't-why' }, route('user/' + demo.user_id + '/overview', { class: 't-in' }, 'The demo account'), ' made ' + intFmt(demo.scans_today) + ' '
+    + plural(demo.scans_today, 'scan', 'scans') + ' today. They count in the scans, but it is not a rep.') : null;
+  if (!on.length) { card.append(el('p', { class: 't-state', text: 'Nobody has opened the app today.' }), apart || ''); return card; }
   const shown = on.slice(0, SHOWN_ON_APP);
   const rows = Math.ceil(shown.length / 2);
   // Bars and their scale count scans alone; failed batches get their own line under the name.
@@ -396,7 +402,7 @@ function onAppCard(T) {
       el('b', { class: bad ? 'bad' : r.scans_today === 0 ? 'dim' : null, text: intFmt(r.scans_today) }));
   }));
   const more = on.length > SHOWN_ON_APP ? route('users', { class: 't-more t-andmore' }, 'and ' + (on.length - SHOWN_ON_APP) + ' more', chevron()) : null;
-  card.append(el('div', {}, grid, more, el('p', { class: 't-why', text: 'Scans today beside each name. A failed batch returned no scans.' })));
+  card.append(el('div', {}, grid, more, el('p', { class: 't-why', text: 'Scans today beside each name. A failed batch returned no scans.' }), apart));
   return card;
 }
 
@@ -429,7 +435,7 @@ function signupsCard(T, todayKey) {
 }
 
 function problemsCard(T) {
-  const card = el('section', { class: 't-card t-w7' },
+  const card = el('section', { class: 't-card t-probs' },
     cardHead('Problems today', route('problems', {}, 'All problems', chevron())));
   if (T.problems.s === 'loading') { card.append(skeleton(), el('br'), skeleton(180)); return card; }
   if (T.problems.s === 'err') { card.append(cardFailed()); return card; }
@@ -444,7 +450,7 @@ function problemsCard(T) {
     el('i', { class: 't-bar3' + (g.dealt ? '' : g.tone === 'bad' ? ' bad' : ' warn') }),
     el('div', { class: 'tx' },
       el('div', { class: 't', text: g.title }),
-      el('div', { class: 's', text: g.events + ' ' + plural(g.events, 'time', 'times') + ', ' + g.people.size + ' ' + plural(g.people.size, 'rep', 'reps') }))))));
+      el('div', { class: 's', text: g.events + ' ' + plural(g.events, 'time', 'times') + ', ' + window.DT.whoHit(g) }))))));
   if (groups.length > 3) card.append(route('problems', { class: 't-more t-andmore' }, 'and ' + (groups.length - 3) + ' more', chevron()));
   return card;
 }
@@ -514,68 +520,25 @@ function switchesCard(T) {
   return card;
 }
 
-// One plain sentence per kind of change. A kind not listed reads "Changed a
-// setting", never its raw name. Steps (STEPS) are left out before this runs.
-const SETTING_WORDS = { min_build: 'the update wall', whats_new: 'the what’s new note', broadcast: 'the banner', departments: 'the department rates' };
-// Steps on the way to a change, not changes: left out of the card.
-const STEPS = new Set(['message_save', 'message_delete', 'import_upload_url', 'answer_import_question']);
-const CHANGES = {
-  set_config: (p) => (p.key === 'scanning_enabled' ? (p.value === false ? 'Turned scanning off.' : 'Turned scanning on.')
-    : p.key === 'monthly_budget_usd' && Number.isFinite(p.value) ? 'Set the monthly budget to ' + dollars(p.value) + '.'
-      : p.key === 'default_daily_scan_cap' ? (Number.isFinite(p.value) ? 'Set the daily scan limit to ' + intFmt(p.value) + '.' : 'Changed the daily scan limit.')
-        : 'Changed a setting.'),
-  set_client_config: (p, who, a) => (SETTING_WORDS[a.target_id] ? 'Changed ' + SETTING_WORDS[a.target_id] + '.' : 'Changed a setting.'),
-  set_scan_cap: (p, who) => (p.daily_cap == null ? 'Set ' + who + ' back to the usual daily scan limit.' : 'Set ' + who + '’s daily scan limit to ' + intFmt(p.daily_cap) + '.'),
-  set_entitlement: (p, who) => (p.new_plan === 'comped' || p.plan === 'comped' ? 'Comped ' + who + '.'
-    : p.previous_plan === 'comped' ? 'Ended the comp for ' + who + '.' : 'Changed the plan for ' + who + '.'),
-  set_free_scan_override: (p, who) => (p.new == null ? 'Set ' + who + ' back to the usual free scans.' : 'Set the free scans for ' + who + ' to ' + intFmt(p.new) + '.'),
-  manual_entitlement_reset: (p, who) => 'Reset the plan for ' + who + '.',
-  rc_refresh: (p, who) => 'Refreshed the subscription for ' + who + '.',
-  set_user_profile: (p, who) => 'Edited the profile for ' + who + '.',
-  set_user_note: (p, who) => 'Changed the note on ' + who + '.',
-  ban_user: (p, who) => 'Blocked ' + who + '.',
-  unban_user: (p, who) => 'Let ' + who + ' back in.',
-  resend_confirmation: (p, who) => 'Sent ' + who + ' the confirmation email again.',
-  send_password_reset: (p, who) => 'Sent ' + who + ' a password reset.',
-  delete_user: () => 'Deleted a rep’s account.',
-  export_user: (p, who) => 'Exported the deals for ' + who + '.',
-  update_deal: (p, who) => 'Edited a deal for ' + who + '.',
-  restore_deal: (p, who) => 'Restored a deal for ' + who + '.',
-  replay_extraction: (p, who) => 'Read a scan again for ' + who + '.',
-  add_admin: (p, who) => 'Made ' + who + ' an admin.',
-  remove_admin: (p, who) => 'Removed ' + who + ' as an admin.',
-  prune_table: () => 'Cleared out old records.',
-  delete_orphans: (p) => 'Deleted ' + intFmt(p.deleted || 0) + ' unused ' + plural(p.deleted, 'file', 'files') + '.',
-  create_import_job: (p, who) => 'Started an import for ' + who + '.',
-  approve_import_job: (p, who) => 'Approved an import for ' + who + '.',
-  abort_import_job: (p, who) => 'Stopped an import for ' + who + '.',
-  purge_import_job: (p, who) => 'Cleared an import for ' + who + '.',
-  message_send: (p, who, a, title) => 'Sent ' + title + ' to ' + intFmt(p.reps || 0) + ' ' + plural(p.reps, 'rep', 'reps') + '.',
-  message_withdraw: (p, who, a, title) => 'Stopped ' + title + '.',
-  message_test: () => 'Sent a test to their own phone.',
-  message_remind: (p) => 'Reminded ' + intFmt(p.reps || 0) + ' ' + plural(p.reps, 'rep', 'reps') + '.',
-  problem_mark: () => 'Marked a problem as dealt with.',
-  problem_unmark: () => 'Undid a mark on a problem.',
-};
-
-function changeSentence(a, names, titles) {
-  const who = names.get(a.target_user_id) || a.target_email || 'a rep';
-  const title = titles.get(a.target_id) ? '“' + truncate(titles.get(a.target_id), 40) + '”' : 'a message';
-  const make = CHANGES[a.action];
-  return make ? make(a.params || {}, who, a, title) : 'Changed a setting.';
+// The newest lines of the Activity log, in the log's own rows.
+function activityCard(T) {
+  const card = el('section', { class: 't-card t-w7 t-log' }, cardHead('Latest rep activity', route('activity', {}, 'Activity log', chevron())));
+  if (T.activity.s === 'loading') { card.append(skeleton(), el('br'), skeleton(200)); return card; }
+  if (T.activity.s === 'err') { card.append(cardFailed()); return card; }
+  if (!T.activity.v.length) card.append(el('p', { class: 't-state', text: 'Nothing has happened yet.' }));
+  else card.append(el('div', { class: 'ac-list' }, T.activity.v.map((l) => window.DT.rowNode(window.DT.activityLine(l), l.at, l.rep))));
+  return card;
 }
 
-function changesCard(T, todayKey) {
-  const card = el('section', { class: 't-card' }, cardHead('Your recent changes', route('log', {}, 'Full log', chevron())));
+function changesCard(T) {
+  const card = el('section', { class: 't-card t-log' }, cardHead('Your recent changes', route('log', {}, 'Admin log', chevron())));
   // The names wait for the roster; if it failed, the email stands.
   if (T.changes.s === 'loading' || (T.changes.s === 'ok' && T.users.s === 'loading')) { card.append(skeleton(), el('br'), skeleton(180)); return card; }
   if (T.changes.s === 'err') { card.append(cardFailed()); return card; }
   const { rows, titles } = T.changes.v;
   if (!rows.length) { card.append(el('p', { class: 't-state', text: 'No changes yet.' })); return card; }
   const names = rosterOf(T) || new Map();
-  card.append(el('div', { class: 't-rows snug' }, rows.map((a) => el('div', { class: 't-row' }, el('div', { class: 'tx' },
-    el('div', { class: 't', text: changeSentence(a, names, titles) }),
-    el('div', { class: 's', text: whenWord(a.created_at, todayKey) + ' at ' + clockTime(a.created_at) }))))));
+  card.append(el('div', { class: 'ac-list' }, rows.map((a) => window.DT.rowNode(window.DT.changeLine(a, names, titles), a.created_at, null))));
   return card;
 }
 
@@ -586,7 +549,7 @@ window.DT.viewToday = () => {
   const T = C.today || freshToday();
   const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: ET });
   const head = el('div', { class: 't-head' }, el('h1', { text: 'Today' }), dateLine());
-  if (['live', 'series', 'users', 'problems', 'phones', 'message', 'changes', 'active', 'lapsed'].every((k) => T[k].s === 'err')) {
+  if (['live', 'series', 'users', 'problems', 'phones', 'message', 'changes', 'active', 'lapsed', 'activity'].every((k) => T[k].s === 'err')) {
     return el('div', { class: 't-page' }, head,
       el('section', { class: 't-card' }, el('p', { class: 't-state' }, 'Could not load today. ', retry())));
   }
@@ -600,12 +563,11 @@ window.DT.viewToday = () => {
         signupsCard(T, todayKey),
         problemsCard(T),
         el('div', { class: 't-two' }, phonesCard(T), lastMessageCard(T)),
-        switchesCard(T),
-        changesCard(T, todayKey))));
+        activityCard(T),
+        changesCard(T),
+        switchesCard(T))));
 };
 
 window.DT.todayDateLine = dateLine;
-window.DT.changeSentence = changeSentence; // the Log reads each change in the same words
-window.DT.changeSteps = STEPS;
 window.DT.loadToday = loadToday;
 })();

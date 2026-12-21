@@ -63,14 +63,6 @@
 .tw-pt .tw-s { margin: 0; }
 .tw-recent { margin-left: 8px; padding: 1px 9px; border-radius: 999px; font: 600 12px/20px var(--font); background: var(--warning-tint); color: var(--warning); }
 
-/* the log: one sentence a change, then who and when */
-.tw-log { padding-top: 6px; padding-bottom: 6px; }
-.tw-lrow { display: block; padding: 12px 0; border-top: 1px solid var(--border); color: var(--text); }
-.tw-log > .tw-lrow:first-child { border-top: 0; }
-a.tw-lrow:hover { text-decoration: none; }
-.tw-lt { font-weight: 600; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
-.tw-lrow .tw-s { margin: 2px 0 0; }
-
 /* the Mac, with the rail */
 @media (min-width: 861px) {
   .tw-page { gap: 16px; }

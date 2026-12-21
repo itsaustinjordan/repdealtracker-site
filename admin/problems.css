@@ -121,3 +121,8 @@
 /* the count on Problems in the rail and the phone bar (DT.setBadge in shell.js) */
 .rail-nav a .nav-badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; display: grid; place-items: center; background: rgba(229, 72, 77, .22); color: #ff9a96; font: 600 12px/1 var(--font); }
 #tabbar a .nav-badge { position: absolute; top: 7px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: grid; place-items: center; background: #E5484D; color: #fff; font: 600 11px/1 var(--font); }
+
+/* opened from a line of the Activity log: the cause stands out for a moment */
+.p-seen { animation: p-seen 1.6s ease-out; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 78px); }
+@keyframes p-seen { from { box-shadow: 0 0 0 3px var(--accent-border); } to { box-shadow: 0 0 0 3px transparent; } }
+@media (prefers-reduced-motion: reduce) { .p-seen { animation: none; } }

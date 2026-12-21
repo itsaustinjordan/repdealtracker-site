@@ -6,7 +6,7 @@
 'use strict';
 const {
   db, state, adminApi, el, intFmt, money, fmtISODate, configToMap,
-  openLayer, ensureUsers, ensureDealsIndex,
+  openLayer, ensureUsers, ensureDealsIndex, accountById, rosterNames, DEMO_NAME,
 } = window.DT;
 const C = state.cache;
 
@@ -25,6 +25,7 @@ const ICON_PATHS = {
   tools: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
   settings: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
   more: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+  activity: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
   log: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
   search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
   moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
@@ -61,19 +62,20 @@ const etLong = () => new Date().toLocaleDateString('en-US', { timeZone: ET, week
 // Navigation model
 // ---------------------------------------------------------------------------
 const DAILY = [['today', 'Today'], ['reps', 'Reps'], ['problems', 'Problems'], ['messages', 'Messages']];
-const WORKSHOP = [['trends', 'Trends'], ['updates', 'Updates'], ['tools', 'Tools'], ['settings', 'Settings']];
+const WORKSHOP = [['activity', 'Activity log'], ['trends', 'Trends'], ['updates', 'Updates'], ['tools', 'Tools'], ['settings', 'Settings']];
 const TABS = DAILY.concat([['more', 'More']]);
 const HASH = {
   today: 'today', reps: 'users', problems: 'problems', messages: 'messages',
-  trends: 'stats', updates: 'updates', tools: 'tools', settings: 'settings', more: 'more',
+  activity: 'activity', trends: 'stats', updates: 'updates', tools: 'tools', settings: 'settings', more: 'more',
 };
 const LABEL = Object.fromEntries(DAILY.concat(WORKSHOP, [['more', 'More']]));
 
 // What More says about each place (the question each answers).
 const MORE_ROWS = [
+  ['activity', 'What has every rep done? Scans, deals, plans, messages and errors, line by line.'],
   ['trends', 'How are scans, cost, speed and signups moving over weeks?'],
   ['updates', 'Which update is each phone on, and has everyone moved?'],
-  ['tools', 'Import, the data checks, storage, table sizes, and the full log of your changes.'],
+  ['tools', 'Import, the data checks, storage, and table sizes.'],
   ['settings', 'The switches: scanning, the update wall, the daily limit and budget, department rates, who is an admin.'],
 ];
 
@@ -157,7 +159,7 @@ function savedName() {
 // The roster is read once on entering the panel so every screen shows the same chip.
 let rosterAsked = false;
 function me() {
-  const mine = (C.users || []).find((u) => u.user_id === state.sessionUserId);
+  const mine = accountById(state.sessionUserId);
   const part = (k) => (mine && typeof mine[k] === 'string' ? mine[k].trim() : '');
   let first = part('first_name');
   let last = part('last_name');
@@ -254,7 +256,7 @@ function paintTop() {
   const lead = back
     ? el('a', { class: 'top-back', href: back.href }, icon('back'), back.label)
     : el('div', { class: 'top-title' },
-      el('h1', { text: r.name === 'log' ? 'Log' : LABEL[activeNav()] }),
+      el('h1', { text: r.name === 'log' ? window.DT.LOG_NAMES.log : LABEL[activeNav()] }),
       r.name === 'today' ? window.DT.todayDateLine() : null);
   const menu = el('div', { class: 'acct-menu' },
     who.name ? el('p', { text: who.name }) : null,
@@ -318,12 +320,12 @@ window.addEventListener('hashchange', () => {
 window.DT.viewMore = () => {
   const row = (id, text, href) => el('a', { class: 'more-row', href: '#/' + (href || HASH[id]) },
     el('span', { class: 'more-ico' }, icon(id)),
-    el('div', { class: 'tx' }, el('div', { class: 't', text: LABEL[id] || 'Log' }), el('div', { class: 's', text })),
+    el('div', { class: 'tx' }, el('div', { class: 't', text: LABEL[id] || window.DT.LOG_NAMES[id] }), el('div', { class: 's', text })),
     icon('right', true));
   return el('div', { class: 'more' },
     el('section', { class: 'card more-list' },
-      MORE_ROWS.map(([id, text]) => row(id, text)),
-      row('log', 'Every change an admin has made through this panel, newest first.', 'log')));
+      MORE_ROWS.flatMap(([id, text]) => [row(id, text),
+        id === 'activity' ? row('log', 'Every change an admin has made through this panel, newest first.', 'log') : null])));
 };
 
 // ---------------------------------------------------------------------------
@@ -404,7 +406,7 @@ function openSearch() {
     try {
       const [users, deals] = await Promise.all([ensureUsers(), ensureDealsIndex()]);
       if (seq !== searchSeq) return; // stale response
-      const nameById = new Map(users.map((u) => [u.user_id, [u.first_name, u.last_name].filter(Boolean).join(' ') || u.email || '']));
+      const nameById = rosterNames();
       const userHits = users
         .filter((u) => wordsMatch([u.first_name, u.last_name, u.email].filter(Boolean).join(' '), q))
         .slice(0, 6)
@@ -414,6 +416,11 @@ function openSearch() {
           sub: [[u.first_name, u.last_name].filter(Boolean).length ? u.email : '', intFmt(u.deal_count) + (u.deal_count === 1 ? ' deal' : ' deals')].filter(Boolean).join(' · '),
           go: () => window.DT.nav('user/' + u.user_id + '/overview'),
         }));
+      // The demo account is found by its one name, in a group of its own: it is not a rep.
+      const demo = C.demoUser && wordsMatch(DEMO_NAME, q) ? [{
+        group: 'Not a rep', label: DEMO_NAME, sub: intFmt(C.demoUser.deal_count) + (C.demoUser.deal_count === 1 ? ' deal' : ' deals'),
+        go: () => window.DT.nav('user/' + C.demoUser.user_id + '/overview'),
+      }] : [];
       const dealHits = deals
         .filter((d) => {
           if (String(d.id).toLowerCase() === q.toLowerCase()) return true;
@@ -431,7 +438,7 @@ function openSearch() {
             go: () => window.DT.nav('deal/' + d.id),
           };
         });
-      hits = userHits.concat(dealHits);
+      hits = userHits.concat(demo, dealHits);
       sel = 0;
       renderHits();
     } catch (e) {

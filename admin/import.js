@@ -261,7 +261,7 @@ async function importCreateJob() {
   const c = IMP.create;
   c.err = '';
   c.errJobId = null;
-  const target = (C.users || []).find((u) => u.user_id === c.targetId);
+  const target = window.DT.accountById(c.targetId);
   if (!target) { c.err = 'Choose the rep first.'; rerender(); return; }
   if (!c.history) { c.err = 'Choose the sales report PDF. It is required.'; rerender(); return; }
   for (const f of [c.history, c.commission]) {
@@ -294,7 +294,7 @@ async function importCreateJob() {
       params,
     });
     const job = resp && resp.job;
-    toast('ok', 'Import started for ' + importRepName(target.email) + '. It gets going within about 20 seconds.');
+    toast('ok', 'Import started for ' + importRepName(target.is_demo ? window.DT.DEMO_NAME : target.email) + '. It gets going within about 20 seconds.');
     IMP.create = importFreshCreate();
     IMP.jobs = null;
     if (job && job.id) nav('tools/import/' + job.id); else nav('tools/import');
@@ -342,9 +342,9 @@ function importCreateCard() {
   // -- target user --
   const sel = el('select', { disabled: c.busy || C.users === null, style: 'min-width:260px;max-width:100%' });
   sel.append(el('option', { value: '', text: C.users === null ? (IMP.usersErr ? 'Roster failed to load' : 'Loading users…') : 'Choose the rep' }));
-  const roster = (C.users || []).slice().sort((a, b) => (a.email || '').localeCompare(b.email || ''));
+  const roster = (C.users || []).slice().sort((a, b) => (a.email || '').localeCompare(b.email || '')).concat(C.demoUser || []);
   for (const u of roster) {
-    sel.append(el('option', { value: u.user_id, text: (u.email || u.user_id) + ' · ' + intFmt(u.deal_count) + ' deals' + (u.banned ? ' · banned' : '') }));
+    sel.append(el('option', { value: u.user_id, text: (u.is_demo ? window.DT.DEMO_NAME : u.email || u.user_id) + ' · ' + intFmt(u.deal_count) + ' deals' + (u.banned ? ' · banned' : '') }));
   }
   sel.value = c.targetId;
   if (sel.value !== c.targetId) { c.targetId = ''; sel.value = ''; }
@@ -473,6 +473,7 @@ const IMPORT_PHASE_WORDS = {
 
 // The rep's first name, from the target email (the roster carries no name).
 function importRepName(email) {
+  if (email === window.DT.DEMO_NAME) return email;
   const local = String(email || '').split('@')[0];
   const first = local.split(/[._\-+]/).filter(Boolean)[0] || local;
   const word = first.replace(/[^A-Za-z]/g, '');
@@ -1243,7 +1244,7 @@ const importPlural = (n, one, many) => intFmt(n) + ' ' + (n === 1 ? one : many);
 // The page line: "<Rep>'s book: N deals. This import added K." (the roster's current count when
 // it is loaded; otherwise the import's own numbers).
 function importHeadline(screen, k, verb) {
-  const roster = (C.users || []).find((u) => u.user_id === screen.job.target_user_id);
+  const roster = window.DT.accountById(screen.job.target_user_id);
   const book = roster && typeof roster.deal_count === 'number' ? roster.deal_count : null;
   if (book == null) return el('p', { class: 'imp-lead', text: 'This import ' + verb + ' ' + importPlural(k, 'deal', 'deals') + ' to ' + screen.rep + '’s book.' });
   return el('p', { class: 'imp-lead', text: screen.rep + '’s book: ' + importPlural(book, 'deal', 'deals') + '. This import ' + verb + ' ' + intFmt(k) + '.' });

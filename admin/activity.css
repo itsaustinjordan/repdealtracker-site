@@ -1,0 +1,75 @@
+/* Both logs (admin/activity.js), and the log rows a rep's page and Today share.
+   Phone first; the Mac rules are at the end. Uses the shell's tokens from
+   style.css, so light and dark follow. Every class starts with ac-. */
+
+.ac-page { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ac-page a:hover, .ac-list a:hover { text-decoration: none; }
+.ac-h1 { display: none; font: 700 28px/34px var(--fig); letter-spacing: -.02em; }
+.ac-about { font-size: 15px; line-height: 22px; color: var(--text-2); margin: 0; max-width: 70ch; }
+.ac-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: 16px; box-shadow: var(--shadow); min-width: 0; }
+
+/* which log: two halves of one control */
+.ac-seg { display: inline-flex; align-self: flex-start; padding: 3px; gap: 2px; border-radius: 999px; background: var(--surface-2); max-width: 100%; }
+.ac-seg a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--text-2); font: 600 14px/1 var(--font); }
+.ac-seg a.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+/* the filters */
+.ac-filters, .ac-days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.ac-days { margin-top: 10px; }
+/* by the room the list has, on a page of its own or in a rep's column: four filters go two and two, then four across;
+   five go the rep over two and two, then three and two, then five across. None is ever left alone. */
+.ac-log { container-type: inline-size; }
+.ac-f:first-child:nth-last-child(5) { grid-column: 1 / -1; }
+@container (min-width: 580px) {
+  .ac-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ac-filters:has(> :nth-child(5)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ac-f:first-child:nth-last-child(5) { grid-column: auto; }
+}
+@container (min-width: 760px) {
+  .ac-filters:has(> :nth-child(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+.ac-days[hidden] { display: none; }
+.ac-f { display: block; font: 600 13px/18px var(--font); color: var(--text-2); min-width: 0; }
+.ac-f select, .ac-f input { display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 10px; border-radius: 10px; font: 600 15px/1 var(--font); color: var(--text); }
+.ac-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 44px; margin-top: 4px; }
+.ac-line[hidden] { display: none; }
+.ac-count { font-size: 13px; line-height: 18px; color: var(--text-2); margin: 0; font-variant-numeric: tabular-nums; }
+.ac-count:empty { display: none; }
+.ac-retry { display: inline-flex; align-items: center; min-height: 44px; border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
+.ac-retry[hidden] { display: none; }
+.ac-state .ac-retry { font-size: inherit; text-decoration: underline; }
+
+/* the lines: a bar that is coloured only for a state, what happened, when */
+.ac-day { font: 600 13px/18px var(--font); color: var(--text-2); margin: 18px 0 4px; }
+.ac-day:first-child { margin-top: 0; }
+.ac-row { display: grid; grid-template-columns: 3px minmax(0, 1fr) auto 18px; align-items: center; column-gap: 12px; min-height: 44px; padding: 9px 0; border-top: 1px solid var(--border); color: var(--text); }
+.ac-day + .ac-row, .ac-row:first-child { border-top: 0; }
+.ac-bar { align-self: stretch; border-radius: 3px; background: var(--border-strong); }
+.ac-bar.bad { background: var(--danger); }
+.ac-bar.warn { background: var(--warn-fill); }
+.ac-t { font-weight: 600; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.ac-s { font-size: 13px; line-height: 18px; color: var(--text-2); overflow-wrap: anywhere; }
+.ac-s b { font-weight: 600; color: var(--text); }
+.ac-row time { text-align: right; font-size: 13px; line-height: 18px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ac-row time span { display: block; }
+.ac-row > svg { color: var(--text-3); }
+.ac-more { display: block; min-height: 44px; margin-top: 8px; border: 0; background: none; padding: 0; font: 600 14px/20px var(--font); color: var(--accent); cursor: pointer; }
+.ac-more:disabled { color: var(--text-2); cursor: default; }
+.ac-state { font-size: 14px; line-height: 20px; color: var(--text-2); margin: 0; }
+.ac-line[hidden] + .ac-list { margin-top: 16px; }
+.ac-sk { display: block; height: 14px; margin: 12px 0; }
+/* on Today the card's own padding closes the list */
+.t-log .ac-row:first-child { padding-top: 2px; }
+.t-log .ac-row:last-child { padding-bottom: 2px; }
+
+/* the Mac, with the rail */
+@media (min-width: 861px) {
+  .ac-page { gap: 16px; }
+  .ac-h1 { display: block; }
+  .ac-card { padding: 20px; }
+  .ac-seg a { min-height: 38px; }
+  .ac-days { grid-template-columns: repeat(2, minmax(0, 200px)); }
+  .ac-f select, .ac-f input { height: 38px; font-size: 14px; }
+  a.ac-row { transition: background .12s; }
+  a.ac-row:hover .ac-t { color: var(--accent); }
+}

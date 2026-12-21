@@ -81,6 +81,12 @@
 .rp-dn { display: block; }
 .rp-deals b { display: block; font: 700 17px/21px var(--fig); font-variant-numeric: tabular-nums; }
 .rp-deals small { display: none; }
+.rp-last { display: block; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.rp-last.sub { display: none; }
+@media (max-width: 599px) { .rp-last.sub { display: block; } .rp-last.cell:not(.none) { display: none; } }
+/* the demo account: one line of its own under the list */
+.rp-demo { margin-top: 12px; padding-inline: 16px; }
+.rp-demo small { display: block; font: 400 13px/18px var(--font); color: var(--text-2); }
 .rp-empty { padding: 22px 0; }
 .rp-empty strong { display: block; font-size: 15px; margin-bottom: 2px; }
 .rp-empty span { font-size: 13px; color: var(--text-2); }
@@ -161,16 +167,6 @@
 .rp-deallist > .rp-rowwrap:first-child { border-top: 0; }
 .rp-rowwrap .rp-deal { border-top: 0; }
 
-.rp-feedlist { margin-top: 8px; }
-.rp-ev { display: grid; grid-template-columns: 62px 12px minmax(0, 1fr); gap: 10px; position: relative; padding: 10px 0; }
-.rp-ev time { font-size: 13px; line-height: 18px; color: var(--text-2); text-align: right; padding-top: 1px; }
-.rp-ev .d { width: 10px; height: 10px; border-radius: 50%; background: var(--border-strong); margin-top: 6px; position: relative; z-index: 1; box-shadow: 0 0 0 3px var(--surface); }
-.rp-ev .d.warn { background: var(--warn-fill); } .rp-ev .d.good { background: var(--success-fill); } .rp-ev .d.you { background: var(--accent-fill); }
-.rp-ev::before { content: ""; position: absolute; left: 76px; top: 0; bottom: 0; width: 2px; background: var(--border); }
-.rp-ev:first-child::before { top: 16px; } .rp-ev:last-child::before { bottom: auto; height: 16px; } .rp-ev:only-child::before { display: none; }
-.rp-ev b { display: block; font-size: 15px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; }
-.rp-ev span { display: block; font-size: 13px; line-height: 18px; color: var(--text-2); overflow-wrap: anywhere; }
-.rp-ev a { color: inherit; }
 
 .rp-phone { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-top: 1px solid var(--border); }
 .rp-phone:first-child { border-top: 0; padding-top: 2px; }
@@ -232,14 +228,13 @@
   .rp-chip { height: 32px; padding: 0 12px; }
   .rp-bar { margin: 16px 0 8px; }
   .rp-list { padding: 0 20px; }
+  .rp-demo { padding-inline: 20px; }
 
   .rp-miles { grid-template-columns: repeat(4, 1fr); margin-top: 18px; }
   .rp-mile { padding: 24px 16px 0 0; }
   .rp-mile i { top: 0; }
   .rp-mile::before { left: 12px; right: 0; top: 5px; bottom: auto; width: auto; height: 2px; }
   .rp-mile .gap { position: absolute; top: -6px; left: calc(50% + 6px); transform: translateX(-50%); margin: 0; background: var(--surface); padding: 0 10px; line-height: 24px; white-space: nowrap; z-index: 1; }
-  .rp-ev { grid-template-columns: 86px 12px minmax(0, 1fr); gap: 14px; }
-  .rp-ev::before { left: 104px; }
 }
 
 /* the list is a table from 1240: below that each rep keeps the phone's row */
@@ -263,6 +258,9 @@
   .rp-when { display: inline-block; }
   .rp-when::first-letter { text-transform: uppercase; }
   .rp-deals small { display: block; font-size: 12px; color: var(--text-2); }
+  .rp-last { font-size: 12px; line-height: 16px; white-space: normal; }
+  .rp-last::first-letter { text-transform: uppercase; }
+  .rp-added { display: none; }
 }
 
 /* one rep is one column of full-width cards, two columns from 1280 */

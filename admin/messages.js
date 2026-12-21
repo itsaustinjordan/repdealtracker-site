@@ -6,7 +6,7 @@
 (() => {
 'use strict';
 const {
-  state, adminApi, el, intFmt, truncate, icon, etLong, initialsOf, nav, render, brandMark, ET, ensureUsers, appLabel,
+  state, adminApi, el, intFmt, truncate, icon, etLong, initialsOf, nav, render, brandMark, ET, ensureUsers, appLabel, repName, accounts, DEMO_NAME,
 } = window.DT;
 const C = state.cache;
 
@@ -19,16 +19,14 @@ const SHOWN_MATCHES = 6;
 const WHATS_NEW = 'What’s new'; // the app's own spelling (admin-api messages.ts)
 
 // ---------------------------------------------------------------------------
-// SHARED with today.js: etDay, etMonthDay, plural, repName, rosterOf, nameIn,
+// SHARED with today.js: etDay, etMonthDay, plural, rosterOf, nameIn,
 // clockTime, daysBack, skeleton, chevron, cardHead, route (small helpers,
 // copied so this file stands alone)
 // ---------------------------------------------------------------------------
 const etDay = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: ET });
 const etMonthDay = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: ET, month: 'short', day: 'numeric' });
 const plural = (n, one, many) => (n === 1 ? one : many);
-const repName = (u) => [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ')
-  || u.email || 'A rep';
-const rosterOf = () => (C.users ? new Map(C.users.map((u) => [u.user_id, repName(u)])) : null);
+const rosterOf = window.DT.rosterNames;
 const nameIn = (roster, id) => (roster && roster.get(id)) || 'A rep';
 const clockTime = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: ET, hour: 'numeric', minute: '2-digit' })
   .replace(' AM', ' am').replace(' PM', ' pm');
@@ -91,6 +89,8 @@ function remindRefusal(code, m) {
   }[code] || null;
 }
 const KIND_WORD = { banner: 'A note', whats_new: WHATS_NEW, lapse: 'Automatic' };
+// The demo account gets messages like a rep but is never counted as one.
+const isDemo = (id) => !!C.demoUser && C.demoUser.user_id === id;
 const PLAN_WORD = { pro: 'Paying', trial: 'On free scans', lapsed: 'Lapsed', comped: 'Comped' };
 
 // A lock-screen-only message is never showing: nothing of it is in the app.
@@ -130,7 +130,10 @@ function lockWords(m) {
 
 function audienceWords(a) {
   if (a.all === true) return 'Everyone';
-  if (a.user_ids) return a.user_ids.length + ' chosen ' + plural(a.user_ids.length, 'rep', 'reps');
+  if (a.user_ids) {
+    const n = a.user_ids.filter((id) => !isDemo(id)).length;
+    return [n ? n + ' chosen ' + plural(n, 'rep', 'reps') : '', n < a.user_ids.length ? 'the demo account' : ''].filter(Boolean).join(' and ').replace(/^t/, 'T');
+  }
   const bits = [];
   if (a.since_update_at) {
     const o = updateOptions().find((x) => x.value === a.since_update_at);
@@ -210,7 +213,7 @@ function fill(target, key, work) {
 function loadTotals(messages) {
   for (const m of messages) {
     if (m.kind === 'lapse' || m.status === 'draft' || M.totals.has(m.id)) continue;
-    if (m.audience.user_ids && Object.keys(m.audience).length === 1) { M.totals.set(m.id, m.audience.user_ids.length); continue; }
+    if (C.users && m.audience.user_ids && Object.keys(m.audience).length === 1) { M.totals.set(m.id, m.audience.user_ids.filter((id) => !isDemo(id)).length); continue; }
     M.totals.set(m.id, null);
     adminApi('message_audience', { audience: m.audience }).then((r) => { M.totals.set(m.id, r.reps); repaint(); }, (e) => {
       if (!e.handled) M.totals.delete(m.id);
@@ -294,7 +297,7 @@ function listPage() {
   }
   const all = L.v;
   const own = all.filter((m) => m.kind !== 'lapse');
-  const lapses = all.filter((m) => m.kind === 'lapse' && m.status !== 'draft');
+  const lapses = all.filter((m) => m.kind === 'lapse' && m.status !== 'draft' && !(m.audience.user_ids || []).some(isDemo));
   const showing = own.filter(isShowing);
   const sent = own.filter((m) => m.status !== 'draft' && !isShowing(m));
   const drafts = own.filter((m) => m.status === 'draft');
@@ -423,6 +426,8 @@ function problem() {
 }
 // The live count, only while it answers the audience as it stands now.
 const liveCount = () => (A.s === 'ok' && audienceObj() && A.key === JSON.stringify(audienceObj()) ? A.v : null);
+// Only the demo account is in the audience: it can be sent to, and no rep is counted.
+const onlyDemo = () => !!liveCount() && liveCount().reps === 0 && liveCount().demo;
 // Reps who will get it: with Lock screen only, the ones who allow notifications.
 const reachCount = () => (liveCount() ? (F.arrive === 'lock' ? liveCount().with_push : liveCount().reps) : null);
 
@@ -532,8 +537,8 @@ function saySection() {
 function matches() {
   const words = fold(F.search).split(/\s+/).filter(Boolean);
   if (!words.length || !C.users) return [];
-  return C.users.filter((u) => !F.reps.includes(u.user_id)
-    && words.every((w) => fold(repName(u) + ' ' + (u.email || '')).includes(w))).slice(0, SHOWN_MATCHES);
+  return accounts().filter((u) => !F.reps.includes(u.user_id)
+    && words.every((w) => fold(repName(u) + ' ' + (u.is_demo ? '' : u.email || '')).includes(w))).slice(0, SHOWN_MATCHES);
 }
 
 function whoSection() {
@@ -590,7 +595,7 @@ function repPicker() {
     found.textContent = '';
     for (const u of matches()) {
       found.append(el('button', { type: 'button', class: 'm-hit', disabled: F.reps.length >= MAX_REPS, onclick: () => { F.reps.push(u.user_id); F.search = ''; paintAll(true); refreshAudience(); } },
-        el('span', { class: 'm-av', text: initialsOf(repName(u)) }), el('span', { class: 'm-hit-t' }, repName(u), el('small', { text: u.email || '' }))));
+        el('span', { class: 'm-av', text: initialsOf(repName(u)) }), el('span', { class: 'm-hit-t' }, repName(u), el('small', { text: u.is_demo ? 'Not counted as a rep' : u.email || '' }))));
     }
     if (F.search.trim() && C.users && !found.children.length) found.append(el('p', { class: 'm-why', text: 'No rep matches.' }));
   };
@@ -621,6 +626,7 @@ function countBox() {
     const n = reachCount();
     const rest = M.everyone.s === 'ok' ? M.everyone.v - n : null;
     const offCount = A.v.reps - A.v.with_push;
+    if (onlyDemo()) { box.append(el('b', { text: 'Only the demo account gets this. It is not counted as a rep.' })); return wrap; }
     if (lockOnly && n === 0) {
       box.append(el('b', { text: A.v.reps === 1 ? 'This rep does not allow notifications.' : 'None of the ' + intFmt(A.v.reps) + ' allow notifications.' }));
       return wrap;
@@ -630,7 +636,8 @@ function countBox() {
       el('b', { text: plural(n, 'rep gets', 'reps get') + ' this now' }),
       lockOnly && offCount > 0 ? el('span', { text: offCount === 1 ? 'The other rep does not allow notifications.' : 'The other ' + intFmt(offCount) + ' do not allow notifications.' }) : null,
       F.aud === 'since' && inApp() && rest > 0 ? el('span', { text: 'The other ' + intFmt(rest) + ' get it in the app when their phone picks up the update.' }) : null,
-      names.length ? el('span', { class: 'm-names', text: names.join(', ') + (n > names.length ? ', and ' + intFmt(n - names.length) + ' more' : '') }) : null));
+      names.length ? el('span', { class: 'm-names', text: names.join(', ') + (n > names.length ? ', and ' + intFmt(n - names.length) + ' more' : '') }) : null,
+      A.v.demo ? el('span', { text: 'The demo account gets it too. It is not counted.' }) : null));
     if (A.v.people.length > A.v.sample.length) {
       wrap.append(el('button', { class: 'm-more', type: 'button', onclick: () => { seeAll = !seeAll; paintLive(); } }, seeAll ? 'Fewer' : 'See all ' + intFmt(A.v.people.length), chevron()));
     }
@@ -708,13 +715,13 @@ function longSection() {
 // ---- the send bar ----------------------------------------------------------------
 function sendLabel() {
   const n = reachCount();
-  return !n ? 'Send' : 'Send to ' + intFmt(n) + ' ' + plural(n, 'rep', 'reps');
+  return onlyDemo() ? 'Send to the demo account' : !n ? 'Send' : 'Send to ' + intFmt(n) + ' ' + plural(n, 'rep', 'reps');
 }
 function confirmWords() {
   const n = reachCount();
   const push = liveCount() ? A.v.push_ready : 0;
-  const head = 'Send to ' + intFmt(n) + ' ' + plural(n, 'rep', 'reps') + ' now?';
-  const lock = intFmt(push) + ' ' + plural(push, 'lock screen', 'lock screens');
+  const head = onlyDemo() ? 'Send to the demo account now?' : 'Send to ' + intFmt(n) + ' ' + plural(n, 'rep', 'reps') + ' now?';
+  const lock = onlyDemo() ? 'its lock screen, if it allows notifications' : intFmt(push) + ' ' + plural(push, 'lock screen', 'lock screens');
   if (F.arrive === 'both') return [head, ' In the app and on ' + lock + '. A notification cannot be taken back. The message in the app can be stopped at any time.'];
   if (F.arrive === 'lock') return [head, ' On ' + lock + '. A notification cannot be taken back.'];
   return [head, ' In the app. It can be stopped at any time.'];
@@ -760,12 +767,12 @@ function barNode() {
       btn(testState.s === 'testing' ? 'Sending a test' : 'Send a test to my phone', { class: 'btn', disabled: !!why || testState.s === 'testing' || draftState.s === 'saving', onclick: sendTest }, 'phone'),
       testState.text ? el('p', { class: 'm-say ' + (testState.s === 'bad' ? 'bad' : 'ok'), text: testState.text })
         : el('p', { class: 'm-why', text: 'A test goes to your lock screen.' })),
-    btn(sendLabel(), { class: 'btn btn-primary', disabled: !!why || n == null || n === 0, onclick: () => { S = { phase: 'confirm' }; paintBar(); } }, 'send'),
+    btn(sendLabel(), { class: 'btn btn-primary', disabled: !!why || n == null || (n === 0 && !onlyDemo()), onclick: () => { S = { phase: 'confirm' }; paintBar(); } }, 'send'),
   ];
   bar.append(el('div', { class: 'm-btns end' }, tail));
   const note = draftState.text ? el('p', { class: 'm-say ' + (draftState.s === 'bad' ? 'bad' : 'ok'), text: draftState.text })
     : why && (F.body.trim() || F.title.trim()) ? el('p', { class: 'm-why', text: why })
-      : n === 0 ? el('p', { class: 'm-why', text: 'No one would get this.' }) : null;
+      : n === 0 && !onlyDemo() ? el('p', { class: 'm-why', text: 'No one would get this.' }) : null;
   if (note) bar.append(note);
   return bar;
 }
@@ -839,6 +846,7 @@ async function doSend() {
 function sentLines() {
   const r = S.result;
   const reps = r.reps;
+  if (reps === 0) return { ok: S.inApp ? 'Sent to the demo account.' : null, warn: null, bad: null, note: 'No rep was in its audience. The panel does not count notifications to the demo account.' };
   const out = { ok: 'Sent to ' + intFmt(reps) + ' ' + plural(reps, 'rep', 'reps') + '.', warn: null, bad: null, note: null };
   if (S.pushed) {
     const { sent, failed } = r.push;
@@ -1090,7 +1098,7 @@ function resultsPage(id) {
 
   page.append(kicker(message.sent_at ? 'Sent ' + (daysBack(message.sent_at, todayKey()) === 0 ? 'today' : etMonthDay(message.sent_at)) + ' at ' + clockTime(message.sent_at) : null));
   const marked = (n, word) => el('button', { class: 'm-jump', type: 'button', onclick: () => jump('seen') }, intFmt(n) + ' ' + word);
-  if (total === 0) page.append(lead('Nobody was in its audience.'));
+  if (total === 0) page.append(lead(det.demo ? 'Only the demo account was in its audience.' : 'Nobody was in its audience.'));
   else if (lockOnly) {
     page.append(lead(pushed === 0 ? 'No notification went out.' : el('span', {}, intFmt(pushed) + ' ' + plural(pushed, 'notification', 'notifications') + ' went out. ',
       marked(opened, plural(opened, 'rep', 'reps')), ' opened the app from one.')));
@@ -1155,6 +1163,12 @@ function resultsPage(id) {
   const folded = shown.length > FOLD_WHO && !M.whoAll;
   const cut = folded ? shown.slice(0, SHOWN_WHO) : shown;
   const pills = lockOnly ? PILL_LOCK : PILL;
+  // The demo account got it too: apart from the reps, and in none of the figures.
+  const demo = det.demo ? whoRows({ people: [det.demo] }, lockOnly)[0] : null;
+  const demoRow = demo ? el('div', { class: 'm-rows m-demo' }, route('user/' + demo.id + '/overview', { class: 'm-row' },
+    el('span', { class: 'm-av', text: initialsOf(DEMO_NAME) }),
+    el('div', { class: 'tx' }, el('div', { class: 't', text: DEMO_NAME }), el('div', { class: 's', text: 'Not counted above. ' + lineFor(demo, message, lockOnly) })),
+    pill(...pills[demo.state]))) : null;
   const whoCard = el('section', { class: 'm-card', id: 'm-who' },
     cardHead('Who', shown.length > FOLD_WHO ? el('button', { class: 'm-more', type: 'button', onclick: () => { M.whoAll = !M.whoAll; repaint(); } }, M.whoAll ? 'Fewer' : 'See all ' + shown.length, chevron()) : null),
     el('div', { class: 'm-chips scroll' }, chip('all', 'Everyone', listed.length), chip('seen', lockOnly ? 'Opened' : 'Seen', seen), chip('not', lockOnly ? 'Not opened' : 'Not yet', listed.length - seen),
@@ -1167,7 +1181,8 @@ function resultsPage(id) {
         el('div', { class: 'tx' }, el('div', { class: 't', text: w.name }), el('div', { class: 's', text: lineFor(w, message, lockOnly) })),
         pill(word, tone));
     })),
-    shown.length ? null : el('p', { class: 'm-state', text: 'Nobody here yet.' }));
+    shown.length ? null : el('p', { class: 'm-state', text: 'Nobody here yet.' }),
+    demoRow);
 
   // the ones who have not seen it, why, and Remind
   const nyRow = (n, text, key) => (n > 0 ? el('button', { class: 'm-row m-btnrow', type: 'button', onclick: () => jump(key) },

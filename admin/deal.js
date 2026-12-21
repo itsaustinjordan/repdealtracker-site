@@ -9,7 +9,7 @@
 'use strict';
 const {
   state, adminApi, el, intFmt, money, fmtDateTime, fmtDur, truncate, valueEq, toast,
-  confirmModal, openLightbox, ensureUsers, icon, ET, setMsg,
+  confirmModal, openLightbox, ensureUsers, accountById, icon, ET, setMsg,
 } = window.DT;
 const C = state.cache;
 
@@ -221,13 +221,18 @@ function show(col, v, withYear) {
 let D = null;
 const makeD = (id) => ({
   id, s: 'loading', msg: '', data: null, rep: undefined, actions: undefined, edit: null,
-  replay: { s: 'idle' }, support: false,
+  replay: { s: 'idle' }, support: false, toChanged: false,
 });
 
 function repaint(d) {
   if (D !== d || state.route.name !== 'deal') return;
   const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.dl-edit');
   if (!(d.edit && typing)) window.DT.render();
+  // Opened from a line of a log (#/deal/{id}/changed): once the page has everything, What changed comes into view.
+  if (d.toChanged && d.s === 'ok' && d.rep !== undefined && d.actions !== undefined) {
+    d.toChanged = false;
+    scrollToKey(document, 'changed');
+  }
 }
 
 const pickDeal = (resp, was) => ({
@@ -256,21 +261,21 @@ async function load(d, quiet) {
 // The rep's name, and the panel's own log of edits (so a change can say where it was made).
 function loadAround(d) {
   const uid = d.data.deal.user_id;
-  ensureUsers().then((users) => { d.rep = users.find((u) => u.user_id === uid) || null; }, () => { d.rep = null; })
+  ensureUsers().then(() => { d.rep = accountById(uid); }, () => { d.rep = null; })
     .then(() => repaint(d));
   adminApi('list_admin_actions', { target_user_id: uid, limit: 500 }).then((r) => {
     d.actions = { rows: (r.actions || []).filter((a) => a.target_id === d.id), reaches: r.next_before ? Date.parse(r.next_before) : 0 };
   }, (e) => { if (!e.handled) d.actions = null; }).then(() => repaint(d));
 }
 
-const repName = (u) => (u ? [u.first_name, u.last_name].filter((x) => typeof x === 'string' && x.trim()).join(' ') || u.email || '' : '');
+const repName = (u) => (u ? window.DT.repName(u) : '');
 
 // ---------------------------------------------------------------------------
 // Where he came from, and back to the same place on it
 // ---------------------------------------------------------------------------
 const PLACES = {
   today: 'Today', users: 'Reps', problems: 'Problems', messages: 'Messages', stats: 'Trends',
-  updates: 'Updates', tools: 'Tools', log: 'Log', settings: 'Settings', more: 'More',
+  updates: 'Updates', tools: 'Tools', activity: 'Activity log', log: 'Admin log', settings: 'Settings', more: 'More',
 };
 const isDealHash = (h) => /^#\/?deal\//.test(h || '');
 let from = null; // { href } as the hash was when he opened this deal
@@ -285,7 +290,7 @@ function backOf() {
   if (from) {
     const parts = from.href.replace(/^#\/?/, '').split('/');
     if (parts[0] === 'user') {
-      const u = (C.users || []).find((x) => x.user_id === parts[1]);
+      const u = accountById(parts[1]);
       return { href: from.href, label: repName(u) || 'Rep' };
     }
     if (Object.hasOwn(PLACES, parts[0])) return { href: parts[0] === 'problems' ? '#/problems/keep' : from.href, label: PLACES[parts[0]] };
@@ -932,6 +937,7 @@ document.addEventListener('click', (e) => {
   }
 });
 
+window.DT.dealLabel = labelOf; // the logs name a deal's fields in the same words
 window.DT.screens.deal = {
   nav: 'reps',
   back: backOf,
@@ -939,6 +945,7 @@ window.DT.screens.deal = {
   onRoute: (route) => {
     const id = route.args[0];
     if (!D || D.id !== id) { D = makeD(id); load(D); }
+    if (route.args[1] === 'changed') { D.toChanged = true; repaint(D); }
   },
 };
 })();
